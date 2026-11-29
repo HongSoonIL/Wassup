@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, Brain, ChevronRight, Settings, UserPlus, UsersRound } from 'lucide-react'
+import AccountSettings, { type AccountSettingsData } from './AccountSettings'
 import FriendMemory from './FriendMemory'
 import { csrfToken } from './chat'
 import { PageTitle, SectionTitle } from './PageParts'
@@ -18,6 +19,7 @@ type OwnProfile = {
   bio: string
   errors: Record<string, string[]>
   preferences?: PreferenceSnapshot
+  settings?: AccountSettingsData
 }
 
 type FriendsOverview = ReturnType<typeof useFriendsOverview>
@@ -87,11 +89,9 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
         <a className="people-secondary" href="/me/">취소</a></div>
     </form>
   </>
-  if (profile.section === 'settings') return <>
+  if (profile.section === 'settings' && profile.settings) return <>
     <PageTitle action={back}>계정 설정</PageTitle>
-    <section className="me-panel"><SectionTitle>로그인 계정</SectionTitle><p>{profile.username}</p>
-      <form method="post" action="/logout/">{token}<button className="people-secondary">로그아웃</button></form>
-    </section>
+    <AccountSettings username={profile.username} settings={profile.settings}/>
   </>
   return <>
     <PageTitle action={<a href="/me/?section=settings" className="ws-icon-link" aria-label="계정 설정"><Settings size={21}/></a>}>내 프로필</PageTitle>

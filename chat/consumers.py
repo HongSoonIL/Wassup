@@ -1,5 +1,9 @@
+from importlib import import_module
+
+from channels.auth import get_user
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from django.conf import settings
 
 from .live import room_group
 from .models import Friendship
@@ -28,6 +32,13 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         return
 
     async def chat_events(self, message):
+        # Channels caches the handshake session. Reload it before sending a batch so
+        # logout, expiry, password reset and withdrawal also apply to open sockets.
+        session = import_module(settings.SESSION_ENGINE).SessionStore(self.scope['session'].session_key)
+        user = await get_user({'session': session})
+        if not user.is_authenticated or user.pk != self.scope['user'].pk:
+            await self.close(code=4401)
+            return
         for event in message['events']:
             await self.send_json(event)
 

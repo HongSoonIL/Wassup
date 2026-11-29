@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
+import SupportContacts from './SupportContacts'
 import { deleteFriend, getFriendSettings, RequestError, updateFriendSettings } from './chat'
 import './room-settings.css'
 
@@ -61,6 +62,11 @@ export default function RoomSettings({ room, name }: { room: number; name: strin
 
   return <section className="room-settings" aria-labelledby={titleId}>
     <h2 id={titleId}><Settings2 size={18} aria-hidden="true"/>대화 설정</h2>
+    <details className="room-help">
+      <summary>지금 도움이 필요할 때</summary>
+      <p>당장 위험하다면 가까이 있는 사람에게 도움을 요청하고 현지 응급번호로 전화해 주세요.</p>
+      <SupportContacts/>
+    </details>
     {enabled === null && !error && <p role="status">설정을 불러오는 중…</p>}
     {enabled !== null && <label className="room-contact">
       <span><strong>먼저 연락받기</strong>

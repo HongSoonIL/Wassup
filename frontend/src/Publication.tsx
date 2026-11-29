@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { ArrowUpRight, CalendarDays, Check, ChevronDown, Image as ImageIcon, MessageCircle, RefreshCw, X } from 'lucide-react'
 import './publication.css'
-import { getProfile, returnToLogin } from './chat'
-import type { Friend, PostSummary, Profile } from './chat'
+import { returnToLogin } from './chat'
+import type { Friend, PostSummary } from './chat'
 import { PersonProfile } from './FriendsPage'
 import { getFeed, postKey, usePostTimeline } from './posts'
 import { PersonalPostCard, PersonalPostComposer } from './PersonalPosts'
@@ -11,6 +11,7 @@ import { FriendIdentity, PostPhoto } from './SocialMedia'
 import { isPlainClick } from './ProfileBody'
 import { EmptyState, PageTitle, ReplyToPost, SectionTitle } from './PageParts'
 import PreviousPost from './PreviousPost'
+import PostLike from './PostLike'
 import { UserNav, useFriendsOverview } from './UserNav'
 
 type PhotoState = 'idle' | 'queued' | 'generating' | 'ready' | 'failed'
@@ -115,9 +116,8 @@ function linkedPost() {
   return /^#(?:post|personal)-\d+$/.test(location.hash) ? location.hash.slice(1) : null
 }
 
-function FeedProfileDialog({ route, load, openPost }: {
+function FeedProfileDialog({ route, openPost }: {
   route: OpenProfile
-  load: (id: number) => Promise<Profile>
   openPost: (id: number) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -157,7 +157,7 @@ function FeedProfileDialog({ route, load, openPost }: {
       <div className="feed-profile-bar"><b>친구 프로필</b>
         <button type="button" className="feed-profile-close" aria-label="프로필 닫기" onClick={close} autoFocus><X size={19}/></button>
       </div>
-      <PersonProfile key={route.characterId} characterId={route.characterId} load={load}/>
+      <PersonProfile key={route.characterId} characterId={route.characterId}/>
     </div>
   </dialog>
 }
@@ -168,21 +168,7 @@ function Feed({ friends }: { friends?: Friend[] }) {
   const savedPosition = useRef<OpenProfile | null>(history.state?.wsFeedReturn || null)
   const [target, setTarget] = useState(() => savedPosition.current ? 'post-'+savedPosition.current.postId : linkedPost())
   const [unavailable, setUnavailable] = useState(false)
-  const profiles = useRef(new Map<number, Promise<Profile>>())
-  const fetchPage = useCallback(async (cursor?: string) => {
-    const result = await getFeed(cursor)
-    if (!cursor) profiles.current.clear()
-    return result
-  }, [])
-  const { page, load, busy, error, loadedOlder, retry, add, remove } = usePostTimeline(fetchPage)
-
-  const loadProfile = useCallback((id: number) => {
-    const cached = profiles.current.get(id)
-    if (cached) return cached
-    const pending = getProfile(id).catch(error => { profiles.current.delete(id); throw error })
-    profiles.current.set(id, pending)
-    return pending
-  }, [])
+  const { page, load, busy, error, loadedOlder, retry, add, remove } = usePostTimeline(getFeed)
 
   useEffect(() => {
     const refresh = () => {
@@ -268,14 +254,14 @@ function Feed({ friends }: { friends?: Friend[] }) {
         <PostPhoto src={post.photo.url} alt={post.photo.alt} className="feed-post-photo"/>
         <div className="feed-post-foot">
           <p>{post.caption}</p>
-          <ReplyToPost id={post.id} name={post.name}/>
+          <div className="feed-post-actions"><PostLike post={post}/><ReplyToPost id={post.id} name={post.name}/></div>
           {post.previous_post && <PreviousPost key={post.version} id={post.id} version={post.version}/>}
         </div>
       </article>
     })}</div>
     {busy && <p className="people-note" role="status">소식 불러오는 중…</p>}
     {page?.next_cursor && <button className="profile-more" disabled={busy} onClick={() => void load(page.next_cursor!)}>이전 소식 더 보기<ChevronDown size={16}/></button>}
-    {route && <FeedProfileDialog key={route.postId} route={route} load={loadProfile} openPost={openPost}/>}
+    {route && <FeedProfileDialog key={route.postId} route={route} openPost={openPost}/>}
   </>
 }
 
@@ -662,6 +648,9 @@ function CandidateCard({
 }
 
 function Studio() {
+  const readinessUrl = document.getElementById('root')?.dataset.readinessUrl
+  const [adminLinks] = useState<{ label: string; url: string }[]>(() =>
+    JSON.parse(document.getElementById('studio-admin-links')?.textContent || '[]'))
   const [date, setDate] = useState(() => document.getElementById('root')?.dataset.weekStart || '')
   const [week, setWeek] = useState<Week | null>(null)
   const [busy, setBusy] = useState(false)
@@ -748,8 +737,15 @@ function Studio() {
     <>
       <div className="pub-title">
         <h1>주간 발행</h1>
-        <a href="/feed/">친구 피드 ↗</a>
+        <nav className="pub-by" aria-label="스튜디오 바로가기">
+          {readinessUrl && <a href={readinessUrl}>운영 현황</a>}
+          <a href="/feed/">친구 피드 ↗</a>
+        </nav>
       </div>
+      {adminLinks.length > 0 && <nav className="pub-admin-links" aria-label="캐릭터 운영">
+        <strong>캐릭터 운영</strong>
+        {adminLinks.map(link => <a key={link.url} href={link.url}>{link.label}</a>)}
+      </nav>}
       <form
         className="pub-toolbar"
         onSubmit={(e) => {

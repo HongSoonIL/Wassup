@@ -2,11 +2,13 @@ import json
 from datetime import date, timedelta
 from functools import wraps
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F
-from django.http import FileResponse, Http404
+from django.db.models import Exists, F, OuterRef, Q
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
@@ -18,10 +20,13 @@ from chat.serialization import iso
 from chat.views import error, json_response, login_required_json
 from world import photo_jobs
 from world.clock import routine_at, world_now
-from world.models import FeedPost, PostPhoto, PublicationWeek
+from world.models import (
+    BUNDLED_PORTRAITS, FeedLike, FeedPost, PostPhoto, ProfilePhoto, PublicationWeek, portrait_source,
+)
 from world.publication import ReviewError, approve, edit, issues, retry
 from world.weekly import bounded_text, due_week_start, normalized, previous_candidates
 
+from .admin import character_admin_links
 from .feed import post_page, public_previous
 
 
@@ -248,8 +253,18 @@ def retry_post(request, week_id, post_id):
 def visible(user):
     friends = Friendship.objects.filter(user=user).values('character_id')
     return FeedPost.objects.filter(
-        character_id__in=friends, state='published', published_at__lte=world_now()
-    ).select_related('character', 'photo')
+        character_id__in=friends, state='published', published_at__lte=world_now(),
+        photo__character_id=F('character_id'),
+    ).exclude(photo__image='').select_related('character', 'photo')
+
+
+def timeline_posts(user):
+    likes = FeedLike.objects.filter(user=user, post_id=OuterRef('pk'))
+    return visible(user).annotate(liked=Exists(likes))
+
+
+def friend_room(user, character_id):
+    return get_object_or_404(Friendship.objects.select_related('character'), user=user, character_id=character_id)
 
 
 @require_GET
@@ -258,7 +273,7 @@ def visible(user):
 def feed(request):
     try:
         return json_response(post_page(request.GET.get('cursor'), now=world_now(),
-                                       characters=visible(request.user), personal=request.user.personal_posts.all()))
+                                       characters=timeline_posts(request.user), personal=request.user.personal_posts.all()))
     except ReviewError as exc:
         return json_response(exc.body, exc.status)
 
@@ -267,14 +282,12 @@ def feed(request):
 @never_cache
 @login_required_json
 def profile(request, character_id):
-    room = get_object_or_404(
-        Friendship.objects.select_related('character'), user=request.user, character_id=character_id
-    )
+    room = friend_room(request.user, character_id)
     char = room.character
     now = timezone.localtime(world_now())
     slot = routine_at(char, now)
     try:
-        result = post_page(request.GET.get('cursor'), now=now, characters=visible(request.user).filter(character=char))
+        result = post_page(request.GET.get('cursor'), now=now, characters=timeline_posts(request.user).filter(character=char))
     except ReviewError as exc:
         return json_response(exc.body, exc.status)
     return json_response(
@@ -286,6 +299,8 @@ def profile(request, character_id):
             'is_ai': True,
             'profile_image': char.profile_image.url if char.profile_image else None,
             'profile_photos': profile_photos_json(char, now),
+            'profile_images_url': reverse('character-profile-images', args=[char.pk]),
+            'background_image': reverse('character-background', args=[char.pk]) if char.background_image else None,
             'status_message': char.status_message,
             'current_activity': slot.activity if slot else None,
         }
@@ -295,19 +310,30 @@ def profile(request, character_id):
 PROFILE_PHOTO_LIMIT = 30
 
 
-def profile_photos_json(char, now):
-    """지난 프사 넘겨 보기 (설계서 2.3절). 최신순이고, 예약해 둔 미래 시각의 프사는 아직 보이지 않는다."""
-    photos = char.profile_photos.filter(set_at__lte=now)[:PROFILE_PHOTO_LIMIT]
-    return [
-        {
+def visible_profile_photos(now):
+    return ProfilePhoto.objects.filter(Q(set_at__lte=now) | Q(set_at__isnull=True))
+
+
+def profile_photos_json(char, now, *, private=False):
+    photos = visible_profile_photos(now).filter(character=char)
+    if not private:
+        photos = photos[:PROFILE_PHOTO_LIMIT]
+    source = portrait_source(char.name, char.profile_image.name)
+    current_seen = False
+    result = []
+    for photo in photos:
+        current = not current_seen and source == (photo.image.name, photo.bundled_portrait)
+        current_seen = current_seen or current
+        url = (reverse('character-profile-photo', args=[char.pk, photo.pk])
+               if private or not photo.image else photo.image.url)
+        result.append({
             'id': photo.pk,
-            'url': photo.image.url,
-            'set_at': iso(photo.set_at),
+            'url': url,
+            ('changed_at' if private else 'set_at'): iso(photo.set_at),
             'ai_generated': photo.ai_generated,
-            'current': bool(char.profile_image) and photo.image.name == char.profile_image.name,
-        }
-        for photo in photos
-    ]
+            'current': current,
+        })
+    return result
 
 
 def versioned(posts, request, *, required=False):
@@ -322,6 +348,56 @@ def versioned(posts, request, *, required=False):
     return posts.filter(version=int(version))
 
 
+@require_http_methods(['POST', 'DELETE'])
+@never_cache
+@login_required_json
+@transaction.atomic
+def post_like(request, post_id):
+    eligible = versioned(visible(request.user).filter(pk=post_id), request)
+    # As for a quoted chat message, lock the room before the edition it acts on.
+    get_object_or_404(Friendship.objects.select_for_update(no_key=True).only('id'),
+                      user=request.user, character_id__in=eligible.values('character_id'))
+    post = get_object_or_404(eligible.select_for_update(of=('self',), no_key=True))
+    if request.method == 'DELETE':
+        FeedLike.objects.filter(user=request.user, post=post).delete()
+        return HttpResponse(status=204)
+    _, created = FeedLike.objects.get_or_create(user=request.user, post=post)
+    return json_response({'liked': True}, 201 if created else 200)
+
+
+@require_GET
+@never_cache
+@login_required_json
+def profile_images(request, character_id):
+    room = friend_room(request.user, character_id)
+    return json_response({'photos': profile_photos_json(room.character, world_now(), private=True)})
+
+
+@require_GET
+@never_cache
+@login_required_json
+def profile_photo(request, character_id, photo_id):
+    photo = get_object_or_404(visible_profile_photos(world_now()), pk=photo_id, character_id=character_id,
+                              character__friendships__user=request.user)
+    if photo.image:
+        return image_response(photo.image)
+    path = BUNDLED_PORTRAITS.get(photo.bundled_portrait)
+    if not path:
+        raise Http404
+    try:
+        return FileResponse((settings.BASE_DIR / path).open('rb'), content_type='image/webp')
+    except OSError:
+        raise Http404
+
+
+@require_GET
+@never_cache
+@login_required_json
+def profile_background(request, character_id):
+    room = friend_room(request.user, character_id)
+    return image_response(room.character.background_image)
+
+
 @require_GET
 @never_cache
 @login_required_json
@@ -331,27 +407,27 @@ def previous_post(request, post_id):
     return json_response({'previous_post': public_previous(post, world_now())})
 
 
-def image_response(photo):
+def image_response(image):
     try:
-        stream = photo.image.open('rb')
+        stream = image.open('rb')
     except (ValueError, OSError):
         raise Http404
-    return FileResponse(stream, filename=photo.image.name.rsplit('/', 1)[-1])
+    return FileResponse(stream, filename=image.name.rsplit('/', 1)[-1])
 
 
 @require_GET
 @never_cache
 @login_required_json
 def photo(request, post_id):
-    posts = visible(request.user).filter(photo__character_id=F('character_id'))
-    return image_response(get_object_or_404(versioned(posts, request), pk=post_id).photo)
+    posts = visible(request.user)
+    return image_response(get_object_or_404(versioned(posts, request), pk=post_id).photo.image)
 
 
 @require_GET
 @never_cache
 @operator
 def preview(request, key):
-    return image_response(get_object_or_404(PostPhoto, pk=key))
+    return image_response(get_object_or_404(PostPhoto, pk=key).image)
 
 
 @require_GET
@@ -370,7 +446,9 @@ def studio_page(request):
         and selected.weekday() == 0 and selected <= date.max - timedelta(days=7)
     ):
         start = selected
-    return render(request, 'dashboard/publication.html', {'page': 'studio', 'week_start': start.isoformat()})
+    return render(request, 'dashboard/publication.html', {
+        'page': 'studio', 'week_start': start.isoformat(), 'character_admin_links': character_admin_links(request),
+    })
 
 
 @require_GET

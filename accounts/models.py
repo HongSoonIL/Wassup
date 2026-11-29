@@ -59,6 +59,7 @@ class User(AbstractUser):
     # 선톡은 켠 사용자에게만 보낸다 (설계서 3.8절)
     allow_proactive = models.BooleanField('선톡 허용', default=False)
     usage_time_alert = models.BooleanField('이용 시간 알림', default=True)
+    recovery_code_digest = models.CharField(max_length=64, blank=True, default='', db_default='', editable=False)
 
     def __str__(self):
         return self.nickname or self.username
@@ -68,6 +69,12 @@ class SignupInvite(models.Model):
     digest = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()
     redeemed_at = models.DateTimeField(null=True)
+
+
+class WithdrawnPhoto(models.Model):
+    """Private storage keys awaiting removal after an account withdrawal commits."""
+
+    name = models.CharField(max_length=100, unique=True)
 
 
 class PersonalPost(models.Model):

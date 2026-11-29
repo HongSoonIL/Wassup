@@ -187,16 +187,25 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
   }
 
   async function send(text: string, quote: Quote | null, key: string, photo?: File) {
-    const sent: Message = demo ? { id: demoId.current++, text, created_at: new Date().toISOString(),
+    if (!demo) {
+      const { sent, immediate_reply } = await sendMessage(room, text, quote, key, photo)
+      receive([sent], 'receipt')
+      onMessage(room, sent)
+      if (immediate_reply) {
+        setTyping(false)
+        receive([immediate_reply], 'delivery')
+        onMessage(room, immediate_reply)
+      }
+      return
+    }
+    const sent: Message = { id: demoId.current++, text, created_at: new Date().toISOString(),
       sender: 'user', kind: photo ? 'photo' : 'text', status: 'sent', read_at: null, source_post: quote }
-      : await sendMessage(room, text, quote, key, photo)
-    if (demo && photo) {
+    if (photo) {
       sent.photo = URL.createObjectURL(photo)
       demoPhotos.current.push(sent.photo)
     }
     receive([sent], 'receipt')
     onMessage(room, sent)
-    if (!demo) return
     demoTimers.current.forEach(clearTimeout)
     setTyping(false)
     demoTimers.current = [

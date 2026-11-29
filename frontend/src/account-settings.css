@@ -1,0 +1,13 @@
+.account-settings { display: grid; gap: 16px; max-width: 620px; }
+.account-settings .me-panel { gap: 14px; }
+.account-login { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.account-settings .me-form, .account-field { display: grid; gap: 8px; min-width: 0; }
+.account-field { margin-top: 6px; }
+.account-settings summary { width: fit-content; min-height: 44px; padding-block: 10px; cursor: pointer; font-weight: 650; }
+.account-settings details[open] summary { margin-bottom: 8px; }
+.account-settings .account-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.account-settings .me-form input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 18px; accent-color: #54741b; }
+.account-settings a { text-decoration: underline; text-underline-offset: 3px; }
+.account-delete { border-color: #c9887a; color: #812e20; }
+.account-notice { color: #36551f; }
+.account-recovery-code { margin-top: 20px; padding: 14px; overflow-wrap: anywhere; user-select: all; border: 1px solid #c9d1c2; border-radius: 10px; }

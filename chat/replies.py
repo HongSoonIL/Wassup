@@ -2,8 +2,10 @@
 
 import logging
 from datetime import timedelta
+from functools import partial
 from http.client import HTTPException
 from time import monotonic
+from urllib.error import HTTPError
 from uuid import uuid4
 
 from django.conf import settings
@@ -12,6 +14,7 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
 
 from accounts.birthdays import asks_birthday
+from chat import crisis as safety, quota
 from chat.live import publish_room_events
 from chat.models import Friendship, Message, ReplyBubble, ReplyPlan
 from chat.reply_timing import CONVERSATION_WINDOW, PHONE_OPEN_WINDOW, ReplyTiming, followup_timing, plan_reply
@@ -20,19 +23,21 @@ from config.llm import model_for
 from llm.chat_photos import POST_LINK_KEY, post_link_is_current
 from llm import personal_posts
 from chat.birthdays import delivered_in_chat
-from chat.crisis import CRISIS_BUBBLES, is_crisis
-from llm.dialogue import context_for, exam_fallback, fake_reply, openai_reply, sample_reply
+from llm.dialogue import CHAT_REQUEST_TIMEOUT, context_for, exam_fallback, fake_reply, openai_reply, sample_reply
 from memory.services import enqueue, history_floor, memory_revision, remember_new_result, result_precision_changed
 from world.clock import world_now
-from world.models import PostPhoto
+from world.models import FeedPost, PostPhoto
 from world.publication import published_posts
 
 
+logger = logging.getLogger(__name__)
 BEFORE_FIRST = (ReplyPlan.Status.PLANNED, ReplyPlan.Status.READ, ReplyPlan.Status.READY)
 ACTIVE = (*BEFORE_FIRST, ReplyPlan.Status.SENDING)
 GENERATION_LEAD = timedelta(minutes=2)
 # Leave time for a superseded request to finish and one new generation to run.
 PREFERENCE_RETRY_GRACE = timedelta(seconds=30)
+# A retry needs the full socket timeout plus a second for validation and commit.
+PROVIDER_RETRY_WINDOW = timedelta(seconds=CHAT_REQUEST_TIMEOUT + 1)
 
 
 def lock_preference_revision(user_id):
@@ -73,22 +78,48 @@ def _accept_message(message, source_post_id):
         if previous:
             return previous
     now = world_now()
-    post = (published_posts(room.character_id, now).select_for_update(no_key=True).get(pk=source_post_id)
-            if source_post_id else None)
+    previous_notice = None
+    if room.support_until and room.support_until > now:
+        previous_notice = room.messages.filter(support_for__isnull=False).order_by('-pk').values_list('text', flat=True).first()
+    support = safety.response_for(message.text, previous_notice)
+    message.safety_exchange = bool(support)
+    post = None
+    if source_post_id:
+        post = published_posts(room.character_id, now).select_for_update(no_key=True).filter(pk=source_post_id).first()
+        if post is None and not support:
+            raise FeedPost.DoesNotExist
     message.room, message.created_at = room, now
     message.source_post, message.source_version = post, post.version if post else None
+    if not support:
+        quota.count_send(room.user_id, now)
     message.save(force_insert=True)
+    plan = room.reply_plans.select_for_update().filter(status__in=ACTIVE).first()
+    if support:
+        if plan:
+            cancel_remaining(plan)
+        events = mark_incoming_read(room, message.pk, now)
+        message.read_at = now
+        reply = Message.objects.create(room=room, sender=Message.Sender.CHARACTER, text=support, safety_exchange=True,
+                                       created_at=now, support_for=message)
+        if support == safety.CLOSE:
+            room.support_until = None
+        elif support in (safety.CHECK_IN, safety.URGENT, safety.THIRD_PARTY):
+            room.support_until = now + safety.FOLLOWUP_WINDOW
+        room.save(update_fields=['support_until'])
+        events.extend([{'type': 'typing.stop'}, {'type': 'message.new', 'message': message_json(reply, now=now)}])
+        # The sender also receives the persisted notice in HTTP, even if Redis is slow.
+        transaction.on_commit(lambda: publish_room_events(room_id, events, timeout=0.4), robust=True)
+        return message
     remember_new_result(message)
     enqueue(message)
-    if is_crisis(message.text):
-        answer_crisis(room, message, now)
-        return message
-    plan = room.reply_plans.select_for_update().filter(status__in=ACTIVE).first()
     if plan and plan.status == ReplyPlan.Status.SENDING:
         cancel_remaining(plan)
         transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}]))
         plan = None
     if plan:
+        if plan.tentative_typing_at is None and plan.tentative_typing_until and plan.status == ReplyPlan.Status.READ:
+            transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}]))
+        plan.tentative_typing_at = plan.tentative_typing_until = None
         plan.trigger_message = message
         plan.result, plan.model_name, plan.context_versions = [], '', {}
         plan.attachment = None
@@ -97,6 +128,8 @@ def _accept_message(message, source_post_id):
         plan.save(
             update_fields=[
                 'trigger_message',
+                'tentative_typing_at',
+                'tentative_typing_until',
                 'result',
                 'attachment',
                 'model_name',
@@ -125,42 +158,12 @@ def _accept_message(message, source_post_id):
             trigger_message=message,
             read_at=timing.read_at,
             typing_at=timing.typing_at,
+            tentative_typing_at=timing.tentative_typing_at,
+            tentative_typing_until=timing.tentative_typing_until,
             reply_at=timing.reply_at,
             preference_revision=room.user.preference_revision,
         )
     return message
-
-
-def answer_crisis(room, message, now):
-    """일과와 지연 규칙을 건너뛰고, 받은 즉시 읽고 안내 말풍선을 보낸다 (설계서 3.10절)."""
-    events = [{'type': 'typing.stop'}]
-    # 준비 중이던 답장이나 이어 보내던 말풍선은 모두 멈춘다.
-    for plan in room.reply_plans.select_for_update().filter(status__in=ACTIVE):
-        cancel_remaining(plan)
-
-    unread = room.messages.filter(sender=Message.Sender.USER, read_at__isnull=True)
-    ids = list(unread.values_list('id', flat=True))
-    unread.update(read_at=now)
-    message.read_at = now
-    events.extend({'type': 'message.read', 'message_id': pk, 'read_at': iso(now)} for pk in ids)
-
-    plan = ReplyPlan.objects.create(
-        room=room,
-        trigger_message=message,
-        read_at=now,
-        typing_at=now,
-        reply_at=now,
-        result=list(CRISIS_BUBBLES),
-        status=ReplyPlan.Status.SENT,
-        model_name='crisis',
-        preference_revision=room.user.preference_revision,
-    )
-    for position, text in enumerate(CRISIS_BUBBLES):
-        reply = Message.objects.create(room=room, sender=Message.Sender.CHARACTER, text=text, created_at=now)
-        ReplyBubble.objects.create(plan=plan, position=position, text=text, status=ReplyBubble.Status.SENT,
-                                   typing_at=now, deliver_at=now, message=reply)
-        events.append({'type': 'message.new', 'message': message_json(reply, now=now)})
-    transaction.on_commit(lambda: publish_room_events(room.pk, events))
 
 
 def dispatch_due(now=None, limit=100):
@@ -177,6 +180,10 @@ def dispatch_due(now=None, limit=100):
     due = (
         ReplyPlan.objects.filter(
             Q(status=ReplyPlan.Status.PLANNED, read_at__lte=cutoff)
+            | (Q(status=ReplyPlan.Status.READ, tentative_typing_at__lte=cutoff, tentative_typing_until__gt=cutoff)
+               & ~stale_preference)
+            | (Q(status=ReplyPlan.Status.READ, tentative_typing_at__isnull=True, tentative_typing_until__isnull=False)
+               & (Q(tentative_typing_until__lte=cutoff) | stale_preference))
             | (Q(status=ReplyPlan.Status.READ, typing_at__lte=cutoff) & (Q(reply_at__lte=cutoff) | ~stale_preference))
             | (Q(status=ReplyPlan.Status.READY) & (Q(reply_at__lte=cutoff) | stale_preference))
             | (Q(status=ReplyPlan.Status.SENDING) & (Exists(due_bubble) | stale_preference))
@@ -330,17 +337,25 @@ def dispatch_followup(plan, now, events):
         deliver_bubble(plan, bubble, now, events, post)
 
 
-def dispatch_first(plan, now, events):
-    unread = plan.room.messages.filter(
-        id__lte=plan.trigger_message_id,
+def mark_incoming_read(room, through, now):
+    unread = room.messages.filter(
+        id__lte=through,
         sender=Message.Sender.USER,
         read_at__isnull=True,
     )
     ids = list(unread.values_list('id', flat=True))
     if ids:
         unread.update(read_at=now)
-        events.extend({'type': 'message.read', 'message_id': pk, 'read_at': iso(now)} for pk in ids)
+    return [{'type': 'message.read', 'message_id': pk, 'read_at': iso(now)} for pk in ids]
 
+
+def dispatch_first(plan, now, events):
+    events.extend(mark_incoming_read(plan.room, plan.trigger_message_id, now))
+
+    if plan.typing_at <= now and plan.tentative_typing_until:
+        # A late tick can miss the first typing window entirely.
+        plan.tentative_typing_at = plan.tentative_typing_until = None
+        plan.save(update_fields=['tentative_typing_at', 'tentative_typing_until'])
     if plan.reply_at <= now:
         preference_current = plan.preference_revision == lock_preference_revision(plan.room.user_id)
         if not preference_current:
@@ -384,9 +399,23 @@ def dispatch_first(plan, now, events):
                 events.append({'type': 'typing.stop'})
             plan.status = status
             plan.save(update_fields=['status', 'updated_at'])
-    elif plan.status == ReplyPlan.Status.PLANNED:
+    else:
         plan.status = ReplyPlan.Status.READ
-        plan.save(update_fields=['status', 'updated_at'])
+        dispatch_tentative_typing(plan, now, events)
+        plan.save(update_fields=['status', 'tentative_typing_at', 'tentative_typing_until', 'updated_at'])
+
+
+def dispatch_tentative_typing(plan, now, events):
+    start, end = plan.tentative_typing_at, plan.tentative_typing_until
+    if end is None or (start and start > now):
+        return
+    if now >= end or plan.preference_revision != lock_preference_revision(plan.room.user_id):
+        if start is None:
+            events.append({'type': 'typing.stop'})
+        plan.tentative_typing_at = plan.tentative_typing_until = None
+    elif start is not None:
+        events.append({'type': 'typing.start', 'expires_at': iso(end, timespec='milliseconds')})
+        plan.tentative_typing_at = None
 
 
 def selected_attachment(result, context):
@@ -402,6 +431,46 @@ def selected_attachment(result, context):
         if candidate['id'] == post_id:
             return {**selection, 'version': candidate['version']}
     raise ValueError('Photo selection is not in the reply context')
+
+
+@transaction.atomic
+def reserve_provider_retry(plan, context, deadline, status_code):
+    # A withdrawal or newer turn can invalidate the prompt while photo bytes are being prepared.
+    if world_now() + PROVIDER_RETRY_WINDOW >= deadline:
+        return False
+    room = Friendship.objects.select_for_update(skip_locked=True).filter(pk=plan.room_id).first()
+    claim = ReplyPlan.objects.filter(pk=plan.pk, trigger_message_id=plan.trigger_message_id,
+                                     generation_token=plan.generation_token, status__in=BEFORE_FIRST)
+    if room is None or not claim.exists() or context_for(plan, world_now()) != context:
+        return False
+    if world_now() + PROVIDER_RETRY_WINDOW >= deadline:
+        return False
+    if not claim.update(attempts=F('attempts') + 1):
+        return False
+    transaction.on_commit(partial(logger.info, 'Reserved dialogue retry for plan %s after HTTP %s', plan.pk, status_code))
+    return True
+
+
+def provider_reply(plan, context, photo_fields):
+    options = {'photo_fields': photo_fields} if photo_fields else {}
+    model = model_for('chat')
+    try:
+        return openai_reply(context, **options), model
+    except HTTPError as error:
+        # Ambiguous timeouts, quota limits, invalid output and requested backoff use the reviewed reply.
+        headers = {key.lower(): value for key, value in (error.headers or {}).items()}
+        if (error.code not in (502, 503) or headers.get('x-should-retry', '').strip().lower() == 'false'
+                or 'retry-after' in headers or 'retry-after-ms' in headers):
+            raise
+        deadline = min(plan.reply_at, plan.generation_until)
+        if world_now() + PROVIDER_RETRY_WINDOW >= deadline:
+            raise
+        retry_model = settings.LLM_CHAT_FALLBACK_MODEL or model
+        allow_retry = partial(reserve_provider_retry, plan, context, deadline, error.code)
+        result = openai_reply(context, model=retry_model, allow_send=allow_retry, **options)
+        if result is None:
+            raise
+        return result, retry_model
 
 
 def prepare_next_reply():
@@ -452,15 +521,15 @@ def prepare_next_reply():
         elif settings.LLM_BACKEND == 'fake':
             result, model_name = fake_reply(context), 'sample'
         else:
-            result = openai_reply(context, photo_fields=photo_fields) if photo_fields else openai_reply(context)
-            model_name = model_for('chat')[: ReplyPlan._meta.get_field('model_name').max_length]
+            result, model_name = provider_reply(plan, context, photo_fields)
+            model_name = model_name[: ReplyPlan._meta.get_field('model_name').max_length]
         attachment = selected_attachment(result, context)
     except (HTTPException, OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
-        logging.getLogger(__name__).warning(
+        logger.warning(
             'Dialogue generation failed for reply plan %s (%s, HTTP %s)',
             plan.pk,
             type(exc).__name__,
-            getattr(exc, 'code', None),
+            exc.code if isinstance(exc, HTTPError) else None,
         )
         result = exam_fallback(context) or {'bubbles': sample_reply(context), 'used_memory_ids': []}
         model_name = 'fallback'

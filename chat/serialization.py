@@ -110,6 +110,8 @@ def message_json(m, *, now=None):
         'created_at': iso(m.created_at),
         'read_at': iso(m.read_at),
     }
+    if m.safety_exchange and m.sender == 'character':
+        data['safety_notice'] = True
     attachment = attachment_json(m, now)
     if attachment is not None:
         data['attachment'] = attachment

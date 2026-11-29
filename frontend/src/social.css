@@ -48,3 +48,12 @@ html:has(dialog.ws-viewer[open]) { overflow: hidden; }
   :root { --ws-enter: 0ms; --ws-overlay: 0ms; }
   dialog.ws-viewer[open] { animation: none; }
 }
+.ws-post-like { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ws-like-button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px;
+  background: transparent; border: 0; color: var(--ws-ink); font: inherit; font-size: 13px; font-weight: 700;
+}
+.ws-like-button[aria-pressed="true"] { color: #a63953; }
+.ws-like-button:disabled { opacity: .65; }
+.ws-like-error { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #912f22; font-size: 12px; }
+.ws-like-error button { min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-decoration: underline; }

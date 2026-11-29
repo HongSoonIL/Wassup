@@ -10,6 +10,7 @@
     <label for="{{ form.password2.id_for_label }}">비밀번호 확인</label>{{ form.password2 }}{{ form.password2.errors }}
     <label for="{{ form.birth_date.id_for_label }}">생년월일</label>{{ form.birth_date }}{{ form.birth_date.errors }}
     <small>만 18세부터 가입할 수 있어요. 생년월일 중 연도만 저장해요.</small>
+    <p class="entry-intro">{{ form.data_use_notice }} 친구별 대화 기억을 켜면 그 방에서 말한 일정이나 취향을 추출하는 데도 대화를 사용해요.</p>
     <label class="entry-agree">{{ form.agree }}<span>AI 친구와 나눈 대화를 저장하는 데 동의해요.</span></label>{{ form.agree.errors }}
     <input type="hidden" name="next" value="{{ next }}">
     <button class="people-primary" type="submit">가입하기</button>

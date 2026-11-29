@@ -36,6 +36,13 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = [h for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h]
 TEAM_DEPLOYMENT = bool(os.environ.get('RAILWAY_ENVIRONMENT_ID')) or os.environ.get('WASSUP_TEAM') == '1'
 INVITE_ONLY = TEAM_DEPLOYMENT or os.environ.get('WASSUP_INVITE_ONLY') == '1'
+if signup_mode := os.environ.get('WASSUP_SIGNUP_MODE'):
+    if signup_mode not in ('invite', 'open'):
+        raise ImproperlyConfigured('WASSUP_SIGNUP_MODE must be invite or open.')
+    INVITE_ONLY = signup_mode == 'invite'
+CHAT_DAILY_MESSAGE_LIMIT = int(os.environ.get('WASSUP_CHAT_DAILY_LIMIT', '30'))
+if CHAT_DAILY_MESSAGE_LIMIT < 1:
+    raise ImproperlyConfigured('WASSUP_CHAT_DAILY_LIMIT must be positive.')
 if TEAM_DEPLOYMENT:
     if DEBUG:
         raise ImproperlyConfigured('Disable DJANGO_DEBUG for the team deployment.')
@@ -220,6 +227,7 @@ if TEAM_DEPLOYMENT or os.environ.get('AWS_STORAGE_BUCKET_NAME'):
 LLM_BACKEND = os.environ.get('LLM_BACKEND', 'fake')
 LLM_MODEL = os.environ.get('LLM_MODEL', '')
 LLM_CHAT_MODEL = os.environ.get('LLM_CHAT_MODEL', '')
+LLM_CHAT_FALLBACK_MODEL = os.environ.get('LLM_CHAT_FALLBACK_MODEL', '').strip()
 LLM_CHAT_EFFORT = os.environ.get('LLM_CHAT_EFFORT', '')
 LLM_MEMORY_MODEL = os.environ.get('LLM_MEMORY_MODEL', '')
 LLM_MEMORY_EFFORT = os.environ.get('LLM_MEMORY_EFFORT', '')

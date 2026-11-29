@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 
 from chat.models import Friendship, Message, ReplyPlan
 from chat.replies import accept_message, dispatch_due
-from world.models import Character
+from world.models import Character, Persona
 
 
 class ReplyDispatchTests(TestCase):
@@ -15,6 +15,31 @@ class ReplyDispatchTests(TestCase):
         owner = get_user_model().objects.create_user(username='owner')
         character = Character.objects.create(name='도현', age=23)
         cls.room = Friendship.objects.create(character=character, user=owner)
+
+    @override_settings(DEBUG=False)
+    def test_tentative_typing_survives_reconnect_stops_and_can_be_interrupted(self):
+        Persona.objects.create(character=self.room.character, hesitation_percent=100)
+        self.client.force_login(self.room.user)
+        for interrupt in (False, True):
+            with self.subTest(interrupt=interrupt):
+                plan = accept_message(self.room.pk, '뭐해?').reply_plans.get()
+                def snapshot(at):
+                    with patch('chat.views.world_now', return_value=at):
+                        return self.client.get(f'/api/rooms/{self.room.pk}/messages/').json()['typing_until']
+                with patch('chat.replies.publish_room_events') as publish, self.captureOnCommitCallbacks(execute=True):
+                    dispatch_due(plan.read_at)
+                    dispatch_due(plan.tentative_typing_at)
+                    dispatch_due(plan.tentative_typing_at)
+                    self.assertIsNotNone(snapshot(plan.tentative_typing_at))
+                    if interrupt:
+                        accept_message(self.room.pk, '그리고 내일은?')
+                    dispatch_due(plan.tentative_typing_until)
+                    self.assertIsNone(snapshot(plan.tentative_typing_until))
+                    dispatch_due(plan.typing_at)
+                    self.assertIsNotNone(snapshot(plan.typing_at))
+                    dispatch_due(plan.reply_at)
+                states = [e['type'] for call in publish.call_args_list for e in call.args[1] if e['type'].startswith('typing.')]
+                self.assertEqual(states, ['typing.start', 'typing.stop', 'typing.start', 'typing.stop'])
 
     @override_settings(DEBUG=True, WASSUP_REPLY_DEMO_SECONDS=4)
     def test_read_then_coalesce_then_dispatch_once(self):

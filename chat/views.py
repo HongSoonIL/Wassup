@@ -4,7 +4,7 @@
 - 로그인 안 함 → 401
 - 남의 채팅방 → 403
 - 없는 채팅방 → 404
-메시지 보내기의 응답에는 답장이 담기지 않는다. 답장은 2단계부터 실시간 이벤트로 온다.
+일반 답장은 실시간 이벤트로 보내며 안전 안내는 전송 응답에서도 바로 제공한다.
 
 CSRF: GET 응답이 csrftoken 쿠키를 심어 준다. 화면 JS는 POST, PATCH, DELETE 요청에 그 값을
 X-CSRFToken 헤더에 담아 보내야 한다. 없으면 Django가 403을 돌려준다.
@@ -29,6 +29,7 @@ from .models import Friendship, Message, ReplyBubble, ReplyPlan
 from world.clock import active_routines, routine_at, world_now
 from world.publication import published_posts
 from world.models import Character, FeedPost
+from .quota import DailyLimitReached
 from .replies import accept_message
 from .serialization import iso, message_json, public_character_json, quote_json
 
@@ -246,10 +247,17 @@ def send_message(request, room):
         return error(404, '채팅방을 찾을 수 없어요.')
     except FeedPost.DoesNotExist:
         return error(404, '이 게시물을 인용할 수 없어요.')
-    return json_response(
-        {'id': message.id, 'status': message.status, 'created_at': iso(message.created_at)},
-        status=201,
-    )
+    except DailyLimitReached as exc:
+        response = error(429, f'오늘 보낼 수 있는 메시지 {settings.CHAT_DAILY_MESSAGE_LIMIT}개를 모두 보냈어요. 한국 시간 자정부터 다시 보낼 수 있어요.')
+        response['Retry-After'] = str(exc.retry_after)
+        return response
+    receipt = {'id': message.id, 'status': message.status, 'created_at': iso(message.created_at)}
+    if message.read_at:
+        receipt['read_at'] = iso(message.read_at)
+        reply = getattr(message, 'support_reply', None)
+        if reply:
+            receipt.update(immediate_reply=message_json(reply), source_post=message_json(message)['source_post'])
+    return json_response(receipt, status=201)
 
 
 @require_GET
@@ -290,6 +298,9 @@ def list_messages(request, room):
         now = world_now()
         expires = room.reply_plans.filter(status=ReplyPlan.Status.READY, typing_at__lte=now,
                                           reply_at__gt=now).values_list('reply_at', flat=True).first()
+        if expires is None:
+            expires = room.reply_plans.filter(status=ReplyPlan.Status.READ, tentative_typing_at__isnull=True,
+                                              tentative_typing_until__gt=now).values_list('tentative_typing_until', flat=True).first()
         if expires is None:
             expires = ReplyBubble.objects.filter(
                 plan__room=room, status=ReplyBubble.Status.TYPING, typing_at__lte=now, deliver_at__gt=now,

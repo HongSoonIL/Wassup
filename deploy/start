@@ -2,6 +2,17 @@
 set -eu
 case "${WASSUP_ROLE:-web}" in
     web) exec daphne -b 0.0.0.0 -p "${PORT:-8000}" config.asgi:application ;;
-    reply|memory|publication|photo) exec python manage.py "run_${WASSUP_ROLE}_worker" ;;
+    reply|memory|publication|photo)
+        # Railway builds each service separately. The web release owns migrations.
+        attempt=0
+        until python manage.py migrate --check; do
+            attempt=$((attempt + 1))
+            if [ "$attempt" -ge 60 ]; then
+                echo "Database migrations are still pending for $WASSUP_ROLE." >&2
+                exit 1
+            fi
+            sleep 5
+        done
+        exec python manage.py "run_${WASSUP_ROLE}_worker" ;;
     *) echo 'Unknown WASSUP_ROLE' >&2; exit 2 ;;
 esac

@@ -4,8 +4,8 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from chat.crisis import CRISIS_BUBBLES, is_crisis
-from chat.models import Friendship, Message, ReplyBubble, ReplyPlan
+from chat.crisis import CHECK_IN, is_crisis
+from chat.models import Friendship, Message, ReplyPlan
 from chat.replies import accept_message, dispatch_due
 from world.models import Character, RoutineTemplate, State
 
@@ -57,17 +57,17 @@ class CrisisReplyTests(TestCase):
         message.refresh_from_db()
         self.assertEqual(message.read_at, NOW)
         replies = list(self.room.messages.filter(sender=Message.Sender.CHARACTER).values_list('text', 'created_at'))
-        self.assertEqual(replies, [(text, NOW) for text in CRISIS_BUBBLES])
+        self.assertEqual(replies, [(CHECK_IN, NOW)])
         self.assertTrue(any('109' in text for text, _ in replies))
 
-        plan = ReplyPlan.objects.get(room=self.room)
-        self.assertEqual((plan.status, plan.model_name), (ReplyPlan.Status.SENT, 'crisis'))
-        self.assertEqual(plan.bubbles.filter(status=ReplyBubble.Status.SENT).count(), len(CRISIS_BUBBLES))
+        self.assertEqual(message.support_reply.text, CHECK_IN)
+        self.assertFalse(ReplyPlan.objects.filter(room=self.room).exists())
 
         room_id, events = publish.call_args.args
         self.assertEqual(room_id, self.room.pk)
         self.assertEqual([e['type'] for e in events],
-                         ['typing.stop', 'message.read', *['message.new'] * len(CRISIS_BUBBLES)])
+                         ['message.read', 'typing.stop', 'message.new'])
+        self.assertTrue(events[-1]['message']['safety_notice'])
         # 다른 사용자의 채팅방에는 아무것도 가지 않는다.
         self.assertFalse(self.other_room.messages.exists())
 
@@ -86,7 +86,7 @@ class CrisisReplyTests(TestCase):
         # 나중에 일과가 끝나도 버린 답장이 다시 나가지 않는다.
         with patch('chat.replies.publish_room_events'):
             dispatch_due(NOW + timedelta(hours=6))
-        self.assertEqual(self.room.messages.filter(sender=Message.Sender.CHARACTER).count(), len(CRISIS_BUBBLES))
+        self.assertEqual(self.room.messages.filter(sender=Message.Sender.CHARACTER).count(), 1)
 
     def test_post_response_shows_message_as_read(self):
         self.client.force_login(self.room.user)
@@ -95,3 +95,34 @@ class CrisisReplyTests(TestCase):
                                         content_type='application/json')
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['status'], 'read')
+
+    def test_existing_three_bubble_transcript_is_preserved_and_kept_out_of_inference(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from django.apps import apps
+        from django.db import connection
+        from chat.models import ReplyBubble
+        from chat.serialization import message_json
+        from memory.extraction import process_next
+        from memory.models import Memory, MemoryJob, RoomMemoryState
+        from memory.services import memory_snapshot
+
+        RoomMemoryState.objects.create(room=self.room, enabled=True)
+        source = self.room.messages.create(sender='user', text='기존 메시지', created_at=NOW)
+        Memory.objects.create(source=source, kind='preference', text='이전 자동 추출')
+        MemoryJob.objects.create(message=source)
+        plan = self.room.reply_plans.create(trigger_message=source, model_name='crisis', status='sent',
+                                           read_at=NOW, typing_at=NOW, reply_at=NOW)
+        for pos in range(3):
+            notice = self.room.messages.create(sender='character', text=f'이전 안내 {pos}', created_at=NOW)
+            ReplyBubble.objects.create(plan=plan, position=pos, message=notice, text=notice.text, status='sent')
+        migrate = import_module('chat.migrations.0014_immediate_support').preserve_legacy_support
+        migrate(apps, SimpleNamespace(connection=connection))
+        migrate(apps, SimpleNamespace(connection=connection))
+        self.assertEqual(self.room.messages.count(), 4)
+        self.assertFalse(self.room.messages.for_dialogue().exists())
+        self.assertTrue(all(message_json(row)['safety_notice'] for row in self.room.messages.filter(sender='character')))
+        self.assertEqual(memory_snapshot(self.room.pk)[1], [])
+        with patch('memory.extraction.extract') as extract:
+            self.assertTrue(process_next())
+            extract.assert_not_called()

@@ -9,7 +9,8 @@
     <script type="module" src="{% static 'assets/chat.js' %}"></script>
 </head>
 <body>
-    <div id="root" data-publication="{{ page }}"{% if week_start %} data-week-start="{{ week_start }}"{% endif %}></div>
+    <div id="root" data-publication="{{ page }}"{% if week_start %} data-week-start="{{ week_start }}"{% endif %}{% if page == 'studio' %} data-readiness-url="{% url 'studio-readiness' %}"{% endif %}></div>
+    {% if character_admin_links %}{{ character_admin_links|json_script:"studio-admin-links" }}{% endif %}
     <noscript>이 페이지를 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
 </body>
 </html>

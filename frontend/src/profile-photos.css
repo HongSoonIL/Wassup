@@ -1,7 +1,7 @@
 /* 프로필 사진 자리에 겹치는 투명 버튼 */
 button.profile-photo-history {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: var(--cover-height) auto 0 0;
   z-index: 1;
   width: var(--portrait-width);
   padding: 0;

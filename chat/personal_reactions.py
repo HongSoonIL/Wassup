@@ -43,7 +43,7 @@ def _due_posts(now):
 def _rooms(user_id, now):
     slot = proactive._slots(now).filter(character_id=OuterRef('character_id'))
     pending = ReplyPlan.objects.filter(room_id=OuterRef('pk'), status__in=ACTIVE)
-    return (Friendship.objects.filter(~Exists(pending), user_id=user_id, proactive_enabled=True)
+    return (Friendship.objects.filter(~Exists(pending), user_id=user_id, proactive_enabled=True).exclude(support_until__gt=now)
             .annotate(slot_id=Subquery(slot.values('pk')[:1]))
             .alias(slot_state=Subquery(slot.values('state')[:1])).filter(slot_state=State.FREE))
 

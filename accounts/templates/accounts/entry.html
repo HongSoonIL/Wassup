@@ -6,6 +6,10 @@
 </head><body class="entry">
   <main class="entry-shell">
     <div class="entry-photo"><a class="people-logo" href="/" aria-label="wassup 홈">wassup<span>.</span></a></div>
-    <section class="entry-panel">{% block panel %}{% endblock %}</section>
+    <section class="entry-panel">
+      {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+      {% block panel %}{% endblock %}
+      {% if show_recovery_link %}<p class="entry-switch"><a href="{% url 'recover-password' %}">비밀번호를 잊었나요?</a></p>{% endif %}
+    </section>
   </main>
 </body></html>

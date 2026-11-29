@@ -33,6 +33,7 @@ def public_previous(post, now):
 def character_post_json(post, now):
     return {
         'kind': 'character',
+        'liked': post.liked,
         'id': post.pk,
         'version': post.version,
         'character_id': post.character_id,

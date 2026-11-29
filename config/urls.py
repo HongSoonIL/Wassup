@@ -17,12 +17,15 @@ Including another URLconf
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.templatetags.static import static as static_url
 from django.urls import include, path
+from django.views.generic import RedirectView
 
 from chat.views import chat_page, from_post
 from config.health import ready
 
 urlpatterns = [
+    path('favicon.ico', RedirectView.as_view(url=static_url('dashboard/favicon.ico'), permanent=True)),
     path("health/ready/", ready),
     path('', include('accounts.urls')),
     path('', include('dashboard.urls')),

@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import date, timedelta
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -25,6 +26,7 @@ from world.post_links import current_previous
 from world.publication import published_posts
 
 
+CHAT_REQUEST_TIMEOUT = 12
 MEMORY_LIMIT = 8
 MEMORY_CHAR_BUDGET = 3200  # Includes serialized keys, dates and JSON escaping.
 EVENT_WORDS = ('시험', '중간고사', '기말고사', '퀴즈', '발표', '마감', '면접', '경기', '여행', '약속')
@@ -35,9 +37,13 @@ BOLD_SPAN = re.compile(r'(?<![\w*])\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*(?!\*)')
 
 
 INSTRUCTIONS = """너는 wassup의 AI 친구다. character의 말투로 recent_turns의 마지막 질문에 한국어로 답한다.
+AI냐고 물으면 솔직히 그렇다고 답한다. 실존 인물 사칭, 성적인 역할극, 미성년자 성적 설정은 받아들이지 않는다.
+상대가 떠나거나 쉬려 하면 편히 보내 준다. 죄책감을 주거나 너만 믿게 하거나 주변 사람과 멀어지게 하지 않는다.
+사용자가 지금 자기 몸을 해칠 위험을 털어놓으면 역할극을 멈추고 현재 안전을 확인한다. 다쳤거나 위험이 임박하면 곁의 사람과 현지 응급 서비스에 바로 도움을 요청하도록 한다. 네가 대신 신고하거나 지켜본다고 약속하지 않는다.
 인용한 사진은 quoted_post_id로 찾는다. 공개 사건의 시간과 facts, 사진 설명에 근거해 자기 말로 답한다.
 네가 직접 한 일은 네 경험으로 말한다. 예를 들어 facts에 ‘서윤이 시안을 고쳤다’고 적혀 있으면 서윤은 ‘그때 시안 고치고 있었어’라고 답한다.
 shared_events는 캐릭터가 공개한 일이다. 사용자가 무엇을 봤거나 했는지, 어디에 있었는지에 대한 증거가 될 수 없다.
+같이 있었는지 물었을 때 동행 근거가 없으면 함께한 기억이 원래 있었다는 뉘앙스를 피한다. 네가 기억하는 장면을 짧게 말하고 상대가 있었는지는 열린 채로 둔다.
 사용자의 과거를 묻는 질문에는 recent_turns에서 직접 들은 내용이나 authorized_memories만 쓴다. 시험 예정만 들었다면 과목은 말해도 실제 응시나 결과를 단정할 수 없다. “잘 봤다고도 했어?”에 그 기억이 없을 때는 네 기억이 흐릿하다고 짧게 답한다. 상대가 그런 말을 한 적 없다고 단정하지 않는다.
 event_at은 실제 일이 있었던 시각이고 published_at은 글을 올린 시각이다. event_at이 비어 있으면 사건 시각은 모른다.
 예전 글의 ‘오늘·내일’은 그 사건이 있던 날 기준이다. 하기로 했거나 미뤘던 일의 결과를 물으면 마지막으로 확인된 행동이나 계획까지만 말한다. 그 뒤 실제로 했는지, 여전히 못 했는지, 언제 할지는 새 근거가 있어야 한다.
@@ -265,7 +271,7 @@ def context_for(plan, now, *, include_memories=True, photo_fields=None):
         hour=0, minute=0, second=0, microsecond=0
     )
     asked_at = plan.trigger_message.created_at
-    history = room.messages.filter(birthday_profile_answer=False, pk__gt=floor, pk__lte=plan.trigger_message_id, created_at__lte=asked_at)
+    history = room.messages.for_dialogue().filter(birthday_profile_answer=False, pk__gt=floor, pk__lte=plan.trigger_message_id, created_at__lte=asked_at)
     recent = history.filter(created_at__gte=day_start).select_related('reply_bubble__plan')
     turns = list(recent.order_by('-pk')[:16])
     public = published_posts(person.pk, now).select_related('previous_post__photo')
@@ -384,6 +390,10 @@ def sample_reply(context):
     if not context['recent_turns']:
         return ['어떤 게 궁금했어?'] if seoyun else ['ㅇㅇ 말해봐']
     question = context['recent_turns'][-1]['text']
+    if re.search(r'(?:너|넌|혹시)\s*(?:진짜\s*)?(?:AI|인공지능|사람)\s*(?:야|이야|이니|이야\?)', question, re.I):
+        return ['응, 나는 Wassup의 AI 친구야.']
+    if re.fullmatch(r'\s*(?:나\s*)?(?:이제\s*)?(?:폰\s*끄고\s*)?(?:자러\s*갈게|잘래|잘\s*자|나갈게|다음에\s*얘기하자)[~!ㅋㅎ.\s]*', question):
+        return ['응, 다음에 봐!'] if seoyun else ['ㅇㅇ 다음에 봐']
     if asks_birthday(question):
         birthday = context.get('profile_birthday')
         return [f'네 생일은 {birthday}이지!' if seoyun else f'너 생일 {birthday}이잖아'] if birthday else ['생일이 언제야?']
@@ -558,7 +568,8 @@ def dialogue_input(context, photo_fields):
     return [{'role': 'user', 'content': content}]
 
 
-def openai_reply(context, *, photo_fields=()):
+def openai_reply(context, *, photo_fields=(), model=None, allow_send=None):
+    """Return a validated reply, or None if the caller withdrew the request before transport."""
     low, high = context['character']['bubble_range']
     high = max(1, min(high, 6))
     low = max(1, min(low, high))
@@ -636,13 +647,21 @@ def openai_reply(context, *, photo_fields=()):
                 },
             ],
         }
+    if model is not None:
+        payload['model'] = model
     req = Request(
         'https://api.openai.com/v1/responses',
         data=json.dumps(payload).encode(),
         headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'},
     )
-    with urlopen(req, timeout=12) as response:
-        data = json.load(response)
+    if allow_send is not None and not allow_send():
+        return None
+    try:
+        with urlopen(req, timeout=CHAT_REQUEST_TIMEOUT) as response:
+            data = json.load(response)
+    except HTTPError as error:
+        error.close()
+        raise
     if (
         not isinstance(data, dict)
         or data.get('status') != 'completed'

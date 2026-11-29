@@ -247,6 +247,11 @@
   flex-wrap: wrap;
   margin-bottom: 24px;
 }
+.pub-admin-links {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px;
+  margin: 14px 0; font-size: 14px;
+}
+.pub-admin-links a { display: inline-flex; align-items: center; min-height: 44px; color: #365322; text-decoration: underline; text-underline-offset: 3px; }
 .pub-toolbar label {
   font-size: 14px;
   flex-wrap: wrap;
@@ -359,6 +364,7 @@
 .feed-post-foot { padding: 16px 18px 17px; }
 .feed-post-foot > p { margin: 0 0 13px; color: var(--ws-ink); font-size: var(--ws-body); line-height: 1.5; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
 .feed-post-foot .feed-quote { gap: 7px; }
+.feed-post-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 html:has(dialog.feed-profile-dialog[open]) { overflow: hidden; }
 
 dialog.feed-profile-dialog {

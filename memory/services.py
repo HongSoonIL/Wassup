@@ -14,7 +14,7 @@ from .models import Memory, MemoryJob, RoomMemoryState
 
 
 def room_memories(room_id):
-    return Memory.objects.filter(source__room_id=room_id, source__sender=Message.Sender.USER)
+    return Memory.objects.filter(source__room_id=room_id, source__sender=Message.Sender.USER, source__safety_exchange=False)
 
 
 def _snapshot(room_id, *, include_source):
@@ -131,7 +131,7 @@ def edit_memory(state, memory, changes):
 @transaction.atomic
 def enqueue(message):
     """Enqueue only newly accepted user text, in the transaction that inserted it."""
-    if message.sender != Message.Sender.USER or message.kind != Message.Kind.TEXT:
+    if message.safety_exchange or message.sender != Message.Sender.USER or message.kind != Message.Kind.TEXT:
         return
     Friendship.objects.select_for_update().only('pk').get(pk=message.room_id)
     if RoomMemoryState.objects.filter(pk=message.room_id, enabled=True, history_floor__lt=message.pk).exists():
@@ -165,7 +165,7 @@ def finish_job(job_id, token, candidates):
 
     state = state_for_locked_room(room_id)
     if (not state.enabled or job.message_id <= state.history_floor or job.message.sender != Message.Sender.USER
-            or job.message.kind != Message.Kind.TEXT):
+            or job.message.kind != Message.Kind.TEXT or job.message.safety_exchange):
         job.delete()
         return False
 

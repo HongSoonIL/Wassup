@@ -81,6 +81,11 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .out .bubble { background:#e2f2be; border-color:#d5e6ad }
 .out.start .bubble { border-top-right-radius:5px }
 .bubble.with-photo { max-width:232px; padding:4px; }
+.support-contacts { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+.support-contacts a { display:inline-flex; align-items:center; min-height:44px; padding:4px 10px; border:1px solid var(--ws-line); border-radius:12px; color:var(--ws-ink); font-size:13px; font-weight:650; text-decoration:underline; text-underline-offset:3px }
+.room-help summary { cursor:pointer }
+.chat-break { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 16px; background:var(--ws-surface); border-bottom:1px solid var(--ws-line); font-size:13px }
+.chat-break button { flex:none; min-height:44px; text-decoration:underline }
 .message-photo { width:100%; min-width:min(180px,40vw); aspect-ratio:1.55; border-radius:12px }
 .message-photo-unavailable { display:grid; place-content:center; justify-items:center; gap:6px; background:#edf0e8; color:var(--ws-muted); font-size:12px }
 .with-photo>.message-text { display:block; padding:6px 8px 4px }

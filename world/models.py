@@ -2,11 +2,22 @@ from datetime import time
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models import F, Q
 
 from .clock import world_now
-from .publication_models import FeedPost, PostDependency, PostPhoto, PostRevision, PublicationWeek, SchoolEvent
+from .publication_models import FeedLike, FeedPost, PostDependency, PostPhoto, PostRevision, PublicationWeek, SchoolEvent
+
+
+# These are the two portraits already shown by FriendPortrait when no upload is set.
+BUNDLED_PORTRAITS = {
+    '도현': 'frontend/src/assets/dohyun.webp',
+    '서윤': 'frontend/src/design/assets/seoyun.webp',
+}
+
+
+def portrait_source(name, image):
+    return (image, '') if image else ('', name if name in BUNDLED_PORTRAITS else '')
 
 
 class State(models.TextChoices):
@@ -38,29 +49,47 @@ class Character(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        previous = None
-        if self.pk:
-            previous = Character.objects.filter(pk=self.pk).values_list('profile_image', flat=True).first()
-        super().save(*args, **kwargs)
-        # 프사를 새로 정하면 그 사진을 이력에 남긴다. 지난 프사는 지우지 않는다.
-        if self.profile_image and self.profile_image.name != previous:
-            self.profile_photos.create(image=self.profile_image.name, set_at=world_now())
+        fields = kwargs.get('update_fields')
+        if fields is not None and not {'name', 'profile_image'}.intersection(fields):
+            return super().save(*args, **kwargs)
+        using = kwargs.get('using') or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            previous = None
+            if self.pk:
+                previous = (type(self).objects.using(using).select_for_update()
+                            .filter(pk=self.pk).values_list('name', 'profile_image').first())
+            super().save(*args, **kwargs)
+            name, image = self.name, self.profile_image.name or ''
+            if previous and fields is not None:
+                name = name if 'name' in fields else previous[0]
+                image = image if 'profile_image' in fields else previous[1]
+            source = portrait_source(name, image)
+            if any(source) and (previous is None or source != portrait_source(*previous)):
+                ProfilePhoto.objects.using(using).create(
+                    character=self, image=source[0], bundled_portrait=source[1], set_at=world_now(),
+                )
 
 
 class ProfilePhoto(models.Model):
-    """공개 층: 캐릭터가 지금까지 쓴 프사. 모든 사용자에게 같은 이력이다 (설계서 2.1절)."""
+    """캐릭터가 지금까지 쓴 프사. 모든 사용자에게 같은 이력이다."""
 
     character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name='profile_photos')
-    image = models.ImageField('프사', upload_to='characters/profile/')
-    set_at = models.DateTimeField('프사로 바꾼 시각', default=world_now)
+    image = models.ImageField('프사', upload_to='characters/profile/', blank=True)
+    bundled_portrait = models.CharField('기본 프사', max_length=20, blank=True)
+    # For a migrated baseline the original change date is unknown.
+    set_at = models.DateTimeField('프사로 바꾼 시각', default=world_now, null=True, blank=True)
     ai_generated = models.BooleanField('AI 생성 사진', default=True)
 
     class Meta:
         verbose_name = verbose_name_plural = '프사 이력'
-        ordering = ['-set_at', '-id']
+        ordering = [F('set_at').desc(nulls_last=True), '-id']
+        constraints = [
+            models.CheckConstraint(condition=(Q(image='') ^ Q(bundled_portrait='')), name='portrait_one_source'),
+        ]
 
     def __str__(self):
-        return f'{self.character.name} 프사 {self.set_at:%Y-%m-%d}'
+        date = f' {self.set_at:%Y-%m-%d}' if self.set_at else ''
+        return f'{self.character.name} 프사{date}'
 
 
 class Persona(models.Model):

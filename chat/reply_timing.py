@@ -28,6 +28,8 @@ class ReplyTiming:
     read_at: datetime
     typing_at: datetime
     reply_at: datetime
+    tentative_typing_at: datetime | None = None
+    tentative_typing_until: datetime | None = None
 
 
 def followup_timing(delivered_at, text, persona=None, rng=random):
@@ -64,7 +66,15 @@ def plan_reply(
     # Estimate a short reply. Model generation is independent from the visible typing signal.
     typing = timedelta(seconds=max(3, min(16, round(rng.randint(26, 55) / cps))))
     pause = timedelta(seconds=rng.randint(1, 3))
-    composing = pause + typing
+    if persona and persona.ignore_percent and rng.randrange(100) < persona.ignore_percent:
+        # A glance during an active exchange is shorter than putting the phone away.
+        seconds = rng.randint(8, 24) if phone_open else rng.randint(60, 300)
+        pause += timedelta(seconds=round(seconds * speed))
+    tentative = gap = timedelta(0)
+    if persona and persona.hesitation_percent and rng.randrange(100) < persona.hesitation_percent:
+        tentative = timedelta(seconds=rng.randint(3, 5))
+        gap = timedelta(seconds=rng.randint(3, 6))
+    composing = pause + tentative + gap + typing
     delay_range = CHECK_DELAY.get(state, (6, 30))
     if state == State.SLEEP:
         delay_range = (15, 240)
@@ -105,4 +115,6 @@ def plan_reply(
         read_at = max(read_at, end + delay)
 
     read_at = min(read_at, deadline - composing)
-    return ReplyTiming(read_at, read_at + pause, read_at + composing)
+    first_keystroke = read_at + pause
+    return ReplyTiming(read_at, first_keystroke + tentative + gap, read_at + composing,
+                       first_keystroke if tentative else None, first_keystroke + tentative if tentative else None)

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .readiness import readiness_page
 
 urlpatterns = [
     path('studio/', views.studio_page),
@@ -13,7 +14,12 @@ urlpatterns = [
     path('api/ops/weeks/<int:week_id>/posts/<int:post_id>/retry/', views.retry_post),
     path('api/ops/photos/<slug:key>/', views.preview),
     path('api/feed/', views.feed),
+    path('api/feed/<int:post_id>/like/', views.post_like, name='feed-like'),
     path('api/characters/<int:character_id>/profile/', views.profile),
+    path('api/characters/<int:character_id>/profile-images/', views.profile_images, name='character-profile-images'),
+    path('api/characters/<int:character_id>/background/', views.profile_background, name='character-background'),
+    path('api/characters/<int:character_id>/profile-images/<int:photo_id>/', views.profile_photo, name='character-profile-photo'),
     path('api/posts/<int:post_id>/photo/', views.photo),
     path('api/posts/<int:post_id>/previous/', views.previous_post),
+    path('studio/readiness/', readiness_page, name='studio-readiness'),
 ]

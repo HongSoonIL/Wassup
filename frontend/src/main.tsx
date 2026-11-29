@@ -16,6 +16,8 @@ import ProfileBody from './ProfileBody'
 import { FriendIdentity, PhotoViewerProvider, PostPhoto } from './SocialMedia'
 import { PhotoPicker, PhotoPreview, usePhotoDraft } from './PhotoDraft'
 import UserNav from './UserNav'
+import SupportContacts from './SupportContacts'
+import ChatBreak from './ChatBreak'
 import './style.css'
 
 const root = document.getElementById('root')!
@@ -304,6 +306,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
         <button className="icon-button info" aria-label="친구 정보" aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}><Info size={21}/></button>
       </header>
       {loadError && <p className="notice" role="status">{loadError}</p>}
+      <ChatBreak account={root.dataset.breakReminder}/>
       <div className="thread" ref={scroll} onScroll={e => {
         if (overlayOpen() || !e.currentTarget.clientHeight) return
         pin.current = atBottom(e.currentTarget)
@@ -317,21 +320,22 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
             const prev = messages[i-1]
             const newDay = !prev || day(prev) !== day(m)
             const own = m.sender === 'user'
-            const start = newDay || prev.sender !== m.sender || hour(prev) !== hour(m)
+            const start = newDay || prev.sender !== m.sender || prev.safety_notice !== m.safety_notice || hour(prev) !== hour(m)
             const photo = messagePhoto(m)
             const photoBubble = m.kind === 'photo' || Boolean(photo)
             return <div key={m.id} data-message-id={m.id}>
               {newDay && <div className="day"><time dateTime={m.created_at}>{day(m)}</time></div>}
               <div className={'line ' + (own ? 'out' : 'in') + (start ? ' start' : '')}>
-                {!own && <div className="face-slot">{start && <button aria-label={name + ' 프로필 열기'} aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}><FriendPortrait person={character}/></button>}</div>}
+                {!own && <div className="face-slot">{start && !m.safety_notice && <button aria-label={name + ' 프로필 열기'} aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}><FriendPortrait person={character}/></button>}</div>}
                 <div className="message-body">
-                  {!own && start && <b className="speaker">{name}</b>}
+                  {!own && start && <b className="speaker">{m.safety_notice ? 'Wassup 안전 안내' : name}</b>}
                   <div className="bubble-row">
                     <div data-unread={!own && !m.read_at && m.id > readThrough ? m.id : undefined} className={'bubble' + (photoBubble ? ' with-photo' : '')}>
                       {m.source_post && <QuotePreview quote={m.source_post} name={name} messageId={m.id}/>}
                       {photo ? <PostPhoto {...photo} key={photo.viewerKey} className="message-photo"/> : photoBubble &&
                         <span className="message-photo message-photo-unavailable"><ImageOff size={20} aria-hidden="true"/>이 사진은 볼 수 없어요.</span>}
                       {m.text && <span className="message-text">{m.text}</span>}
+                      {m.safety_notice && <SupportContacts/>}
                     </div>
                     <small className="timestamp">{own && !m.read_at && <strong aria-label="읽지 않음">1</strong>}
                       <time dateTime={m.created_at}>{hour(m)}</time></small>

@@ -114,6 +114,14 @@ class FeedPost(models.Model):
         ]
 
 
+class FeedLike(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    post = models.ForeignKey(FeedPost, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'post'], name='feed_like_unique_user_post')]
+
+
 class PostDependency(models.Model):
     post = models.ForeignKey(FeedPost, on_delete=models.CASCADE)
     event = models.ForeignKey(SchoolEvent, on_delete=models.PROTECT)

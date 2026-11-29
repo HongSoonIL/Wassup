@@ -9,6 +9,12 @@ from django.utils import timezone
 from .models import User
 
 
+AI_DATA_USE = (
+    '대화와 개인 게시물은 계정에 저장돼요. 실제 AI 모델을 사용할 때는 답장이나 게시물 반응을 만들기 위해 '
+    '관련 대화, 공유한 취향, 게시물 내용과 선택해서 올린 사진이 OpenAI에 전송될 수 있어요.'
+)
+
+
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
@@ -40,6 +46,8 @@ class AgreementCheckbox(forms.CheckboxInput):
 
 
 class SignupForm(UserCreationForm):
+    data_use_notice = AI_DATA_USE
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if settings.INVITE_ONLY:

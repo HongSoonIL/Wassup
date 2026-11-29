@@ -77,10 +77,11 @@ def _candidates(day, now):
     return list(
         Memory.objects.filter(
             kind=Memory.Kind.SCHEDULE, event_date=day - timedelta(days=1),
-            source__sender=Message.Sender.USER, source__kind=Message.Kind.TEXT,
+            source__sender=Message.Sender.USER, source__kind=Message.Kind.TEXT, source__safety_exchange=False,
             source__room__proactive_enabled=True, source__room__memory_state__enabled=True,
             source_id__gt=F(room + 'memory_state__history_floor'),
         ).filter(
+            ~Q(source__room__support_until__gt=now),
             ~Exists(birthdays.blocked(OuterRef(room + 'user_id'), now)), ~Exists(pending), ~Exists(deliveries.filter(day=day)),
             ~Exists(_active_claims(OuterRef(room + 'user_id'), day, now)),
             ~Exists(_active_reactions(OuterRef(room + 'user_id'), now)),
@@ -112,7 +113,7 @@ def _context(room, slot, schedule, floor, now):
     event_start = datetime.combine(schedule.event_date, time.min, tzinfo=KST)
     # Start at the disclosure or the start of the event day, whichever includes
     # more context. If we cannot see the full relevant interval, decline safely.
-    recent = list(room.messages.filter(
+    recent = list(room.messages.for_dialogue().filter(
         Q(pk__gte=schedule.source_id) | Q(created_at__gte=event_start),
         birthday_profile_answer=False, pk__gt=floor, created_at__lte=now,
     ).exclude(text='').order_by('pk').values('sender', 'text')[:HISTORY_LIMIT + 1])
@@ -148,7 +149,7 @@ def _claim(schedule_id, room_id, user_id, day):
         return None
     room = Friendship.objects.select_for_update(skip_locked=True).filter(pk=room_id, user_id=user_id).first()
     now = world_now()
-    if room is None or _day_in_window(now) != day:
+    if room is None or (room.support_until and room.support_until > now) or _day_in_window(now) != day:
         return None
     if (birthdays.defer_ordinary(user_id, day, now) or ProactiveDelivery.objects.filter(user_id=user_id, day=day).exists()
             or _active_claims(user_id, day, now).exists()
@@ -191,7 +192,7 @@ def _finish(followup, text, *, failed=False):
     if claim is None:
         return None
     now = world_now()
-    if _inbound_through(room) > claim.inbound_through:
+    if (room.support_until and room.support_until > now) or _inbound_through(room) > claim.inbound_through:
         _release(claim, status=ProactiveClaim.Status.DECLINED)
         return None
     if now >= claim.available_at:

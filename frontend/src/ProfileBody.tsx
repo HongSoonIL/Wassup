@@ -7,6 +7,7 @@ import type { Profile } from './chat'
 import { FriendIdentity, PostPhoto } from './SocialMedia'
 import PreviousPost from './PreviousPost'
 import ProfilePhotoHistory from './ProfilePhotoHistory'
+import PostLike from './PostLike'
 import './profile.css'
 
 type Post = Profile['posts'][number]
@@ -59,6 +60,7 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
             {post.photo.ai_generated && <small>AI 생성 사진</small>}</div>
           <p>{post.caption}</p>
           <div className="profile-post-actions">
+            <PostLike post={post}/>
             <ReplyToPost id={post.id} name={profile.name} onClick={event => {
               if (onQuote && isPlainClick(event)) { event.preventDefault(); onQuote(post) }
             }}/>
@@ -76,12 +78,18 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
 }
 
 export default function ProfileBody({ profile, onChat, onQuote, children }: ProfileProps) {
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   return <div className="ws-profile">
     <section className="profile-hero" aria-label={profile.name+' 프로필'}>
+      <div className="profile-cover" aria-hidden="true">
+        {profile.background_image && failedCover !== profile.background_image &&
+          <img src={profile.background_image} alt="" onError={() => setFailedCover(profile.background_image ?? null)}/>}
+      </div>
       <h1 className="profile-name" aria-label={profile.name}>
         <FriendIdentity person={profile} className="profile-identity" detail={<span className="profile-kind">AI 친구</span>}/>
       </h1>
-      <ProfilePhotoHistory name={profile.name} photos={profile.profile_photos ?? []}/>
+      <ProfilePhotoHistory key={profile.id} name={profile.name} photos={profile.profile_photos ?? []}
+        url={profile.profile_images_url}/>
       <div className="profile-intro">
         {profile.status_message && <p>{profile.status_message}</p>}
         {profile.current_activity && <span className="profile-activity"><i aria-hidden="true"/><span className="sr-only">현재 활동 </span>{profile.current_activity}</span>}

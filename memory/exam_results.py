@@ -137,7 +137,7 @@ def record(message, state, existing):
     else:
         # Resolve only from the immediately preceding exchange. A lone score
         # after a topic change must never overwrite a different exam result.
-        previous = message.room.messages.filter(
+        previous = message.room.messages.for_dialogue().filter(
             pk__gt=max(state.history_floor, state.result_history_floor), pk__lt=message.pk,
             created_at__gte=message.created_at - timedelta(minutes=30),
         ).order_by('-pk')

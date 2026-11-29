@@ -18,6 +18,16 @@ def slot(weekday, start, end, state=State.FOCUS):
 
 
 class ReplyTimingTests(SimpleTestCase):
+    def test_persona_can_read_then_defer_and_start_typing_twice_within_deadline(self):
+        now = at(12)
+        person = Persona(ignore_percent=100, hesitation_percent=100)
+        timing = plan_reply(now, [], persona=person, rng=Random(4))
+        self.assertGreater(timing.tentative_typing_at - timing.read_at, timedelta(seconds=59))
+        self.assertTrue(timing.tentative_typing_at < timing.tentative_typing_until < timing.typing_at
+                        < timing.reply_at <= now + timedelta(hours=3))
+        uninterrupted = plan_reply(now, [], persona=Persona(), rng=Random(4))
+        self.assertIsNone(uninterrupted.tentative_typing_until)
+
     def test_followup_pause_and_typing_scale_with_actual_text_and_persona(self):
         now = at(12)
         for length, cps, duration in [(1, 5, 2), (25, 5, 5), (25, 10, 3), (1000, 5, 8)]:

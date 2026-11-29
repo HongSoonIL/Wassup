@@ -21,6 +21,7 @@ from chat.views import error, json_response, login_required_json
 
 from .forms import ProfileForm, SignupForm
 from .models import SignupInvite, User, validate_shared_preferences
+from .settings_views import settings_page
 
 
 def safe_next(request):
@@ -34,6 +35,7 @@ def safe_next(request):
 
 class SessionLoginView(LoginView):
     template_name = 'dashboard/login.html'
+    extra_context = {'show_recovery_link': True}
     next_page = 'feed'
 
     def get_redirect_url(self):
@@ -136,6 +138,8 @@ def my_preferences(request):
 def my_profile(request):
     user = request.user
     section = request.GET.get('section', '')
+    if request.method == 'GET' and section == 'settings':
+        return settings_page(request)
     form = ProfileForm(instance=user)
     if request.method == 'POST':
         section = 'edit'

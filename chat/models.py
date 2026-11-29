@@ -22,6 +22,7 @@ class Friendship(models.Model):
     created_at = models.DateTimeField('친구 맺은 날', default=world_now)
     proactive_enabled = models.BooleanField(default=False, db_default=False)
     proactive_revision = models.PositiveBigIntegerField(default=0, db_default=0)
+    support_until = models.DateTimeField(null=True, editable=False)
 
     class Meta:
         verbose_name = verbose_name_plural = '친구 관계(채팅방)'
@@ -33,11 +34,29 @@ class Friendship(models.Model):
         return f'{self.user} ↔ {self.character}'
 
 
+class DailyChatUsage(models.Model):
+    """One current Seoul-day counter per account, independent of friend deletion."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    day = models.DateField()
+    sent = models.PositiveIntegerField()
+
+
+class MessageQuerySet(models.QuerySet):
+    def for_dialogue(self):
+        """Keep immediate support exchanges in the transcript only."""
+        return self.filter(safety_exchange=False)
+
+
 class Message(models.Model):
     """사용자별 층: 채팅방의 말풍선 하나."""
 
     # Derived profile data stays visible in chat but is never replayed as a user disclosure.
     birthday_profile_answer = models.BooleanField(default=False, db_default=False)
+    safety_exchange = models.BooleanField(default=False, db_default=False, editable=False)
+    support_for = models.OneToOneField(
+        'self', null=True, on_delete=models.CASCADE, related_name='support_reply', editable=False,
+    )
+    objects = MessageQuerySet.as_manager()
 
     class Sender(models.TextChoices):
         USER = 'user', '사용자'
@@ -115,6 +134,9 @@ class ReplyPlan(models.Model):
     )
     read_at = models.DateTimeField('읽을 시각')
     typing_at = models.DateTimeField('입력 시작 시각')
+    # The worker clears the start when announced, and the end when stopped.
+    tentative_typing_at = models.DateTimeField(null=True, editable=False)
+    tentative_typing_until = models.DateTimeField(null=True, editable=False)
     reply_at = models.DateTimeField('답장 시각')
     result = models.JSONField('생성 결과', default=list, blank=True, help_text='말풍선 문장 목록')
     # The server pins the validated selection before the timed bubbles exist.

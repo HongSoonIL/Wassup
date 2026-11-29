@@ -8,12 +8,15 @@ export type PostSummary = {
   published_at: string
   photo: { url: string; alt: string }
 }
-export type ProfilePhoto = { id: number; url: string; set_at: string; ai_generated: boolean; current: boolean }
+export type ProfilePhoto = { id: number; url: string; set_at: string | null; ai_generated: boolean; current: boolean }
+export type PrivateProfilePhoto = Omit<ProfilePhoto, 'set_at'> & { changed_at: string | null }
 export type Profile = {
   id: number; room_id: number; name: string; profile_image: string | null
   profile_photos?: ProfilePhoto[]
+  profile_images_url?: string
+  background_image?: string | null
   status_message: string; current_activity: string | null; next_cursor: string | null
-  posts: (PostSummary & { photo: { ai_generated: boolean }; previous_post?: PostSummary | null })[]
+  posts: (PostSummary & { liked: boolean; photo: { ai_generated: boolean }; previous_post?: PostSummary | null })[]
 }
 
 export type Message = {
@@ -24,6 +27,7 @@ export type Message = {
   status: 'sent' | 'read'
   created_at: string
   read_at: string | null
+  safety_notice?: boolean
   source_post?: Quote | null
   attachment?: { status: 'available'; id?: number; version?: number; photo_url: string; photo_alt: string } | { status: 'unavailable' } | null
   photo?: string
@@ -43,6 +47,7 @@ export function messagePhoto(message: Message) {
 }
 
 export function messagePreview(message: Message | null | undefined, empty: string) {
+  if (message?.safety_notice) return 'Wassup 안전 안내'
   if (!message) return empty
   const photo = messagePhoto(message)
   if (message.kind !== 'photo' && !photo) return message.text || empty
@@ -141,7 +146,7 @@ export function markRead(room: number, through: number) {
   })
 }
 
-export async function sendMessage(room: number, text: string, quote: Quote | null, key: string, photo?: File): Promise<Message> {
+export async function sendMessage(room: number, text: string, quote: Quote | null, key: string, photo?: File) {
   const csrf = csrfToken()
   if (!csrf) throw new Error('세션을 확인한 뒤 새로고침해 주세요.')
   const source = quote?.status === 'available' && quote.kind !== 'personal' ? quote.id : undefined
@@ -156,10 +161,11 @@ export async function sendMessage(room: number, text: string, quote: Quote | nul
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify({ text, source_post_id: source })
   }
-  const receipt = await request<Pick<Message, 'id' | 'status' | 'created_at'> & Partial<Message>>(
+  const { immediate_reply, ...receipt } = await request<Pick<Message, 'id' | 'status' | 'created_at'> & Partial<Message> & { immediate_reply?: Message }>(
     `/api/rooms/${room}/messages/`, { method: 'POST', headers, body })
   const attachment = photo ? { status: 'available' as const, photo_url: `/api/rooms/${room}/messages/${receipt.id}/photo/`, photo_alt: '대화에 보낸 사진' } : undefined
-  return { sender: 'user', kind: photo ? 'photo' : 'text', text, source_post: quote, read_at: null, attachment, ...receipt }
+  const sent: Message = { sender: 'user', kind: photo ? 'photo' : 'text', text, source_post: quote, read_at: null, attachment, ...receipt }
+  return { sent, immediate_reply }
 }
 
 export function mergeMessages(previous: Message[], incoming: Message[]) {

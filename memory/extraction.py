@@ -317,7 +317,7 @@ def process_next():
         # inference. An edit/off switch during inference is separately fenced in finish_job.
         source = MemoryJob.objects.filter(
             pk=job.pk, token=job.token, lease_until__gt=timezone.now(), message__kind=Message.Kind.TEXT,
-            message__sender=Message.Sender.USER, message__room__memory_state__enabled=True,
+            message__sender=Message.Sender.USER, message__safety_exchange=False, message__room__memory_state__enabled=True,
             message_id__gt=F('message__room__memory_state__history_floor'),
         ).values_list('message__text', 'message__created_at').first()
         if source:

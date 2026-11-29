@@ -1,0 +1,9 @@
+{% extends "accounts/entry.html" %}
+{% block title %}내 복구 코드{% endblock %}
+{% block panel %}
+  <h1>내 복구 코드</h1>
+  <p class="entry-intro">이 코드는 지금 한 번만 표시돼요. 아이디와 이 코드로 새 비밀번호를 설정할 수 있으니 비밀번호 관리자 등 본인만 접근할 수 있는 곳에 보관해 주세요.</p>
+  <p class="account-recovery-code"><code>{{ code }}</code></p>
+  <p class="entry-intro">코드를 사용하거나 새 코드를 발급받거나 비밀번호를 바꾸면 이 코드는 만료돼요.</p>
+  <p class="entry-switch"><a href="{% url 'my-profile' %}?section=settings">계정 설정으로 돌아가기</a></p>
+{% endblock %}
