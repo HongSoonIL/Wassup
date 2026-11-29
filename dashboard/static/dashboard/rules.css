@@ -1,0 +1,35 @@
+.dialogue-rules .pub-card {
+  max-width: none;
+  margin-bottom: 18px;
+  padding: clamp(16px, 4vw, 24px);
+}
+.dialogue-rules .pub-card > p,
+.dialogue-rules form p {
+  margin: 8px 0 12px;
+  color: #516552;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.dialogue-rules .rules-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 12px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.dialogue-rules form label { font-weight: 700; }
+.dialogue-rules textarea { resize: vertical; line-height: 1.6; }
+.dialogue-rules .pub-actions { flex-wrap: wrap; margin-top: 12px; }
+.dialogue-rules button { min-height: 44px; }
+.dialogue-rules details { border-top: 1px solid #dae0d5; }
+.dialogue-rules summary {
+  padding-block: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dialogue-rules .rules-notice {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #edf3e7;
+}
+.dialogue-rules [role='alert'] { background: #faeee8; color: #8d3526; }

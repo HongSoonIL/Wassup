@@ -1,3 +1,1 @@
-from django.db import models
-
-# Create your models here.
+from .rules_models import DialogueRules as DialogueRules

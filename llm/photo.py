@@ -14,6 +14,8 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from PIL import Image, ImageDraw
 
+from llm.transport import observe_provider_call
+
 
 REQUEST_TIMEOUT = 180
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -162,16 +164,18 @@ def generate(scene, model):
     started = monotonic()
     try:
         # A single POST. In particular, a timeout never triggers a provider retry or model fallback.
-        with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            data = bytearray()
-            while True:
-                chunk = response.read1(64 * 1024)
-                if len(data) + len(chunk) > MAX_RESPONSE or monotonic() - started > REQUEST_TIMEOUT:
-                    raise PhotoError('사진 응답의 크기 또는 생성 시간이 허용 범위를 벗어났어요.')
-                if not chunk:
-                    break
-                data.extend(chunk)
-        result = json.loads(data)
+        with observe_provider_call('image', payload['model']) as observe:
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                data = bytearray()
+                while True:
+                    chunk = response.read1(64 * 1024)
+                    if len(data) + len(chunk) > MAX_RESPONSE or monotonic() - started > REQUEST_TIMEOUT:
+                        raise PhotoError('사진 응답의 크기 또는 생성 시간이 허용 범위를 벗어났어요.')
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+            result = json.loads(data)
+            observe(result)
     except HTTPError as exc:
         with exc:
             try:

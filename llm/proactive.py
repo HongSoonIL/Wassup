@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 
 from config.llm import model_options
+from llm.transport import observe_provider_call
 
 
 class Turn(TypedDict):
@@ -130,11 +131,14 @@ def _request(context, instructions, schema, name):
         headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'},
     )
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise FollowupError('Oversized follow-up response.')
-        return _response_object(json.loads(raw))
+        with observe_provider_call('proactive', options['model']) as observe:
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise FollowupError('Oversized follow-up response.')
+            result = json.loads(raw)
+            observe(result)
+        return _response_object(result)
     except (OSError, HTTPException, ValueError, RecursionError) as error:
         raise FollowupError('Could not read follow-up response.') from error
 

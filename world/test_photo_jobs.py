@@ -21,6 +21,7 @@ from django.utils import timezone
 from PIL import Image
 
 from llm import photo
+from llm.models import ProviderCall
 from world import photo_jobs as jobs, publication
 from world.models import Character, FeedPost, PostPhoto, PublicationWeek
 from world.publication_models import PhotoJob
@@ -333,6 +334,9 @@ class PhotoJobTests(TransactionTestCase):
             jobs.drain()
             jobs.drain()
             request.assert_called_once()
+        self.assertEqual(list(ProviderCall.objects.values_list('purpose', 'model', 'failed', 'cost_usd')), [
+            ('image', 'gpt-image-2.6-flare', True, None),
+        ])
         status = jobs.status_for(post)
         self.assertEqual(status['state'], 'failed')
         self.assertIn('gpt-image-2.6-flare', status['detail'])

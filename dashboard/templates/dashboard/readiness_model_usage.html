@@ -1,0 +1,28 @@
+{% if window.models %}
+<div class="readiness-model-table" tabindex="0" role="region" aria-label="{{ title }} 모델 사용량">
+    <table>
+        <caption>{{ title }}</caption>
+        <thead>
+            <tr>
+                <th scope="col">용도</th><th scope="col">모델</th><th scope="col">호출</th><th scope="col">실패</th>
+                <th scope="col">평균 응답 (ms)</th><th scope="col">입력 토큰</th><th scope="col">출력 토큰</th>
+                <th scope="col">총 토큰</th><th scope="col">보고 비용 (USD)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in window.models %}
+            <tr>
+                <td>{{ row.purpose_label }}</td><th scope="row">{{ row.model }}</th><td>{{ row.calls }}</td>
+                <td>{{ row.failed }}</td><td>{{ row.avg_ms|floatformat:0 }}</td>
+                <td>{{ row.input_tokens|default_if_none:'—' }}</td><td>{{ row.output_tokens|default_if_none:'—' }}</td>
+                <td>{{ row.total_tokens|default_if_none:'—' }}</td>
+                <td>{% if row.reported_costs %}{{ row.cost_usd }} ({{ row.reported_costs }}/{{ row.calls }}건){% else %}미보고{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<h3>{{ title }}</h3>
+<p>이 기간에 기록된 호출이 없습니다.</p>
+{% endif %}

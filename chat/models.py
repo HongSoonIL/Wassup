@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models, transaction
+from django.db import models
 from django.db.models import F, Q
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -108,8 +108,8 @@ class Message(models.Model):
 @receiver(post_delete, sender=Message)
 def delete_user_photo(sender, instance, using, **kwargs):
     if instance.user_photo:
-        storage, name = instance.user_photo.storage, instance.user_photo.name
-        transaction.on_commit(lambda: storage.delete(name), using=using)
+        from accounts.withdrawal import queue_private_photo_removal
+        queue_private_photo_removal([instance.user_photo.name], using)
 
 
 class ReplyPlan(models.Model):

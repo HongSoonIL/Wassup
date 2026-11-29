@@ -11,6 +11,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from PIL import Image
 
 from config.llm import model_options
+from llm.transport import observe_provider_call
 
 
 def image_part(field):
@@ -53,11 +54,13 @@ def describe_photo(field) -> str:
     request = Request('https://api.openai.com/v1/responses', data=json.dumps(payload).encode(),
                       headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'})
     try:
-        with urlopen(request, timeout=10) as response:
-            raw = response.read(32_769)
-        if len(raw) > 32_768:
-            return ''
-        data = json.loads(raw)
+        with observe_provider_call('user_photo', options['model']) as observe:
+            with urlopen(request, timeout=10) as response:
+                raw = response.read(32_769)
+            if len(raw) > 32_768:
+                return ''
+            data = json.loads(raw)
+            observe(data)
         if not isinstance(data, dict) or data.get('status') != 'completed' or not isinstance(data.get('output'), list):
             return ''
         messages = [m for m in data['output'] if isinstance(m, dict) and m.get('type') == 'message']

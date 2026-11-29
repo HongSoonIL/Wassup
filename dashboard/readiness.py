@@ -3,13 +3,15 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, DateField, Exists, ExpressionWrapper, F, OuterRef, Q
+from django.db.models import Avg, Count, DateField, Exists, ExpressionWrapper, F, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from chat.models import Message, ReplyBubble, ReplyPlan
+from chat.views import json_response
+from llm.models import ProviderCall
 from world.clock import world_now
 from world.models import FeedPost, PublicationWeek
 from world.publication_models import PhotoJob
@@ -34,6 +36,34 @@ def chat_participation(today, days):
     counts = cohort.aggregate(signups=Count('pk'), chatted=Count('pk', filter=Exists(messages)))
     percent = 100 * counts['chatted'] / counts['signups'] if counts['signups'] else None
     return {'days': days, **counts, 'percent': percent}
+
+
+def model_usage(now):
+    today_start = datetime.combine(now.astimezone(KST).date(), time.min, tzinfo=KST)
+    observed = ProviderCall.objects.filter(started_at__lte=now)
+    labels = dict(ProviderCall.Purpose.choices)
+
+    def window(start):
+        groups = observed.filter(started_at__gte=start).values('purpose', 'model').annotate(
+            calls=Count('pk'),
+            failed=Count('pk', filter=Q(failed=True)),
+            avg_ms=Avg('elapsed_ms'),
+            input_tokens=Sum('input_tokens'),
+            output_tokens=Sum('output_tokens'),
+            total_tokens=Sum('total_tokens'),
+            reported_costs=Count('cost_usd'),
+            cost_usd=Sum('cost_usd'),
+        ).order_by('purpose', 'model')
+        return {
+            'since': start,
+            'models': [{**row, 'purpose_label': labels[row['purpose']]} for row in groups],
+        }
+
+    return {
+        'first_observed_at': observed.order_by('started_at').values_list('started_at', flat=True).first(),
+        'last_24h': window(now - timedelta(days=1)),
+        'today_kst': window(today_start),
+    }
 
 
 def readiness_totals(now):
@@ -81,6 +111,7 @@ def readiness_totals(now):
         'delivered': delivered,
         'activation': activation,
         'participation': [chat_participation(now.astimezone(KST).date(), days) for days in (1, 7)],
+        'model_usage': model_usage(now),
     }
 
 
@@ -92,3 +123,10 @@ def readiness_page(request):
     return render(request, 'dashboard/readiness.html', {
         **readiness_totals(world_now()), 'character_admin_links': character_admin_links(request),
     })
+
+
+@require_GET
+@never_cache
+@operator
+def monitor(request):
+    return json_response(readiness_totals(world_now()))

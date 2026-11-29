@@ -215,6 +215,19 @@ class AccountWithdrawalTests(TestCase):
         self.assertFalse(private_storage.exists(self.message.user_photo.name))
         self.assertTrue(private_storage.exists(self.post.photo.name))
 
+    def test_photo_worker_retries_failed_friend_and_post_deletions(self):
+        names = {self.message.user_photo.name, self.post.photo.name}
+        with patch.object(private_storage, 'delete', side_effect=OSError('storage unavailable')), \
+                self.assertLogs('accounts.withdrawal', level='ERROR'), self.captureOnCommitCallbacks(execute=True):
+            self.room.delete()
+            self.post.delete()
+        self.assertEqual(set(WithdrawnPhoto.objects.values_list('name', flat=True)), names)
+        with patch('world.management.commands.run_photo_worker.drain'), \
+                patch('world.management.commands.run_photo_worker.close_old_connections'):
+            call_command('run_photo_worker', once=True)
+        self.assertFalse(WithdrawnPhoto.objects.exists())
+        self.assertFalse(any(private_storage.exists(name) for name in names))
+
 
 @override_settings(PASSWORD_HASHERS=HASHERS)
 class WithdrawalConcurrencyTests(TransactionTestCase):

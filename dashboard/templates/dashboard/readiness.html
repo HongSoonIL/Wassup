@@ -13,6 +13,7 @@
         <a href="/" aria-label="wassup 홈">wassup<span>.</span></a>
         <nav aria-label="스튜디오 메뉴">
             <a href="/studio/">주간 발행</a>
+            <a href="{% url 'studio-rules' %}">대화 규칙</a>
             <form method="post" action="/logout/">{% csrf_token %}<button>로그아웃</button></form>
         </nav>
     </header>
@@ -64,6 +65,18 @@
                 <p>가입에 동의한 날을 한국 시각 기준 D로 잡습니다. D+1 또는 D+7이 끝난 전체 가입 계정 중, 그날 직접 보낸 글이나 사진이 남아 있는 계정을 한 번씩 셉니다. 탈퇴한 계정은 집계에서 빠집니다.</p>
             </section>
         </div>
+        <section class="pub-card readiness-model-usage">
+            <h2>모델 사용량</h2>
+            {% if model_usage.first_observed_at %}
+            <p>계측 도입 후 처음 기록된 호출은 <time datetime="{{ model_usage.first_observed_at|date:'c' }}">{{ model_usage.first_observed_at|date:'Y.m.d H:i:s' }} KST</time>입니다.</p>
+            {% else %}
+            <p>계측 도입 후 기록된 모델 호출이 아직 없습니다.</p>
+            {% endif %}
+            <p>기록된 외부 모델 호출을 세며 재시도도 각각 포함합니다. 실패는 연결·HTTP 오류, 읽을 수 없는 응답 또는 미완료 응답을 집계합니다.</p>
+            <p>토큰과 USD 비용은 제공사가 응답에 보고한 값만 합산합니다. 비용 옆 괄호는 보고된 호출 수이며, 값이 없으면 미보고로 표시합니다.</p>
+            {% include 'dashboard/readiness_model_usage.html' with title='최근 24시간' window=model_usage.last_24h only %}
+            {% include 'dashboard/readiness_model_usage.html' with title='오늘 (KST)' window=model_usage.today_kst only %}
+        </section>
         {% if character_admin_links %}
         <nav class="pub-admin-links" aria-label="캐릭터 운영">
             <strong>캐릭터 운영</strong>

@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from chat.models import Friendship
 from chat.replies import accept_message, dispatch_due, prepare_next_reply
 from llm.dialogue import dialogue_input
+from llm.models import ProviderCall
 from memory.models import RoomMemoryState
 from world.models import Character
 
@@ -61,6 +62,10 @@ class ProviderRetryTests(TestCase):
         self.assertFalse(primary['store'])
         self.assertEqual(primary['reasoning'], {'effort': 'low'})
         self.assertEqual(primary, retry)
+        calls = ProviderCall.objects.order_by('pk')
+        self.assertEqual(list(calls.values_list('purpose', 'model', 'failed', 'cost_usd')), [
+            ('chat', 'primary', True, None), ('chat', retry_model, False, None),
+        ])
         self.assertEqual((self.plan.model_name, self.plan.result, self.plan.attempts), (retry_model, ['반가워!'], 2))
         self.assertIsNotNone(self.plan.generation_ms)
         dispatch_due(self.plan.reply_at)

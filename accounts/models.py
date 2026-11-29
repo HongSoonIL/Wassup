@@ -2,7 +2,7 @@ from unicodedata import category
 
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -72,7 +72,7 @@ class SignupInvite(models.Model):
 
 
 class WithdrawnPhoto(models.Model):
-    """Private storage keys awaiting removal after an account withdrawal commits."""
+    """Private storage keys awaiting removal after their owner deletes the data."""
 
     name = models.CharField(max_length=100, unique=True)
 
@@ -92,5 +92,5 @@ class PersonalPost(models.Model):
 @receiver(pre_delete, sender=PersonalPost)
 def remove_post_photo(sender, instance, using, **kwargs):
     if instance.photo:
-        storage, name = instance.photo.storage, instance.photo.name
-        transaction.on_commit(lambda: storage.delete(name), using=using)
+        from .withdrawal import queue_private_photo_removal
+        queue_private_photo_removal([instance.photo.name], using)

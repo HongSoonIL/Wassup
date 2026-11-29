@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -10,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from chat.models import Friendship, Message, ReplyBubble, ReplyPlan
+from llm.models import ProviderCall
 from world.models import Character, FeedPost, PublicationWeek
 from world.publication_models import PhotoJob
 
@@ -64,6 +66,57 @@ class ReadinessTests(TestCase):
         self.assertEqual(context['participation'], [
             {'days': days, 'signups': 0, 'chatted': 0, 'percent': None} for days in (1, 7)
         ])
+        self.assertContains(response, '계측 도입 후 기록된 모델 호출이 아직 없습니다.')
+        self.assertIsNone(context['model_usage']['first_observed_at'])
+
+    def test_model_usage_groups_observed_calls_by_model_purpose_and_time_window(self):
+        midnight = NOW.replace(hour=0)
+
+        def call(at, purpose='chat', model='synthetic-model', **fields):
+            defaults = {'failed': False, 'elapsed_ms': 15, **fields}
+            return ProviderCall.objects.create(started_at=at, purpose=purpose, model=model, **defaults)
+
+        first = call(NOW - DAY - TICK)
+        call(NOW - DAY, cost_usd=Decimal('0.001'), input_tokens=2, elapsed_ms=10)
+        call(midnight - TICK, failed=True, output_tokens=3, elapsed_ms=20)
+        call(midnight, cost_usd=Decimal('0'), total_tokens=0, elapsed_ms=30)
+        call(NOW, purpose='memory', input_tokens=4)
+        call(NOW, model='alternate-model', failed=True)
+        call(NOW + TICK, model='future-model')
+
+        response = self.snapshot()
+        usage = response.context['model_usage']
+        self.assertEqual(usage['first_observed_at'], first.started_at)
+        self.assertEqual(usage['today_kst']['since'], midnight)
+        last_24h = usage['last_24h']['models']
+        self.assertEqual([(r['model'], r['purpose'], r['calls']) for r in last_24h], [
+            ('alternate-model', 'chat', 1), ('synthetic-model', 'chat', 3), ('synthetic-model', 'memory', 1),
+        ])
+        chat = last_24h[1]
+        self.assertEqual((chat['failed'], chat['avg_ms'], chat['reported_costs'], chat['cost_usd']),
+                         (1, 20, 2, Decimal('0.001')))
+        self.assertEqual((chat['input_tokens'], chat['output_tokens'], chat['total_tokens']), (2, 3, 0))
+        today_chat = usage['today_kst']['models'][1]
+        self.assertEqual((today_chat['calls'], today_chat['failed'], today_chat['cost_usd']), (1, 0, Decimal('0')))
+        self.assertIsNone(last_24h[2]['cost_usd'])
+        self.assertContains(response, '(2/3건)')
+        self.assertContains(response, '미보고')
+        self.assertNotContains(response, 'future-model')
+
+    def test_monitor_api_uses_operator_permission_and_json_null_for_missing_cost(self):
+        url = reverse('admin-monitor')
+        self.assertEqual(self.client.get(url).status_code, 401)
+        staff = get_user_model().objects.create_user('staff-only', is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.operator)
+        self.assertEqual(self.client.post(url).status_code, 405)
+        ProviderCall.objects.create(started_at=NOW, purpose='image', model='image-model', failed=False, elapsed_ms=150)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response['Cache-Control'])
+        row = response.json()['model_usage']['today_kst']['models'][0]
+        self.assertEqual((row['purpose'], row['calls'], row['reported_costs'], row['cost_usd']), ('image', 1, 0, None))
 
     def test_admin_shortcuts_follow_staff_and_actual_model_permissions(self):
         def grant(*names):

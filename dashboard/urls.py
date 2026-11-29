@@ -1,10 +1,12 @@
 from django.urls import path
 
 from . import views
-from .readiness import readiness_page
+from .readiness import monitor, readiness_page
+from .rules_views import rules_api, rules_page
 
 urlpatterns = [
     path('studio/', views.studio_page),
+    path('studio/rules/', rules_page, name='studio-rules'),
     path('feed/', views.feed_page, name='feed'),
     path('api/ops/weeks/generate/', views.generate),
     path('api/ops/weeks/<int:week_id>/', views.week_detail),
@@ -13,6 +15,7 @@ urlpatterns = [
     path('api/ops/weeks/<int:week_id>/posts/<int:post_id>/regenerate-photo/', views.regenerate_photo),
     path('api/ops/weeks/<int:week_id>/posts/<int:post_id>/retry/', views.retry_post),
     path('api/ops/photos/<slug:key>/', views.preview),
+    path('api/admin/rules/', rules_api, name='admin-rules'),
     path('api/feed/', views.feed),
     path('api/feed/<int:post_id>/like/', views.post_like, name='feed-like'),
     path('api/characters/<int:character_id>/profile/', views.profile),
@@ -22,4 +25,5 @@ urlpatterns = [
     path('api/posts/<int:post_id>/photo/', views.photo),
     path('api/posts/<int:post_id>/previous/', views.previous_post),
     path('studio/readiness/', readiness_page, name='studio-readiness'),
+    path('api/admin/monitor/', monitor, name='admin-monitor'),
 ]

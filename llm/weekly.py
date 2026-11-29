@@ -1,14 +1,13 @@
 """One private editorial Responses request per character and week."""
 
 import json
-import logging
-from time import monotonic
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
 
 from config.llm import model_options
+from llm.transport import observe_provider_call
 
 
 class WeeklyError(Exception):
@@ -116,10 +115,11 @@ def propose(context):
         data=json.dumps(payload, ensure_ascii=False).encode(),
         headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'},
     )
-    started = monotonic()
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            result = json.load(response)
+        with observe_provider_call('weekly', payload['model']) as observe:
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                result = json.load(response)
+            observe(result)
     except HTTPError as exc:
         if exc.code in (401, 403, 404):
             raise WeeklyError('모델 접근 권한, 모델 이름과 API 키를 확인한 뒤 다시 시도해 주세요.') from exc
@@ -149,12 +149,4 @@ def propose(context):
         output = json.loads(parts[0]['text'])
     except (ValueError, TypeError, KeyError) as exc:
         raise WeeklyError('모델의 후보 형식을 읽지 못했어요. 후보 생성을 다시 시도해 주세요.') from exc
-    usage = result.get('usage') or {}
-    logging.getLogger(__name__).info(
-        'weekly.v2 model=%s elapsed_ms=%d input_tokens=%s output_tokens=%s',
-        payload['model'],
-        round((monotonic() - started) * 1000),
-        usage.get('input_tokens'),
-        usage.get('output_tokens'),
-    )
     return output

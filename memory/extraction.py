@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from chat.models import Message
 from config.llm import model_options
+from llm.transport import observe_provider_call
 from memory import services
 from memory.models import MemoryJob
 
@@ -185,11 +186,13 @@ def responses_candidates(clauses, base):
         headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'},
     )
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise ExtractionError('Oversized extraction response.')
-        response = json.loads(raw)
+        with observe_provider_call('memory', options['model']) as observe:
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise ExtractionError('Oversized extraction response.')
+            response = json.loads(raw)
+            observe(response)
         if not isinstance(response, dict) or response.get('status') != 'completed':
             raise ExtractionError('Incomplete extraction response.')
         output = response.get('output')
