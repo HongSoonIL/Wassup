@@ -17,6 +17,7 @@
 .studio-days nav a,
 .studio-days summary,
 .studio-days [data-day-reload] { min-height: 44px; }
+.studio-days select { height: 44px; }
 .studio-days button { justify-content: center; cursor: pointer; }
 .studio-days button[hidden] { display: none; }
 .studio-days :focus-visible { outline: 2px solid #547029; outline-offset: 3px; }
