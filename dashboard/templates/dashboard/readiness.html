@@ -6,17 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>운영 현황 · wassup</title>
     <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
+    <link rel="stylesheet" href="{% static 'dashboard/studio.css' %}">
     <link rel="stylesheet" href="{% static 'dashboard/readiness.css' %}">
 </head>
 <body class="pub">
-    <header>
-        <a href="/" aria-label="wassup 홈">wassup<span>.</span></a>
-        <nav aria-label="스튜디오 메뉴">
-            <a href="/studio/">주간 발행</a>
-            <a href="{% url 'studio-rules' %}">대화 규칙</a>
-            <form method="post" action="/logout/">{% csrf_token %}<button>로그아웃</button></form>
-        </nav>
-    </header>
+    {% include 'dashboard/studio_header.html' with current='readiness' %}
     <main class="readiness">
         <div class="pub-title">
             <h1>운영 현황</h1>
@@ -63,6 +57,13 @@
                     {% endfor %}
                 </dl>
                 <p>가입에 동의한 날을 한국 시각 기준 D로 잡습니다. D+1 또는 D+7이 끝난 전체 가입 계정 중, 그날 직접 보낸 글이나 사진이 남아 있는 계정을 한 번씩 셉니다. 탈퇴한 계정은 집계에서 빠집니다.</p>
+            </section>
+            <section class="pub-card">
+                <h2>최근 7일 중 3일 이상 대화한 계정</h2>
+                <dl>
+                    <div><dt>해당 계정 수</dt><dd>{{ weekly_chat_accounts }}개</dd></div>
+                </dl>
+                <p>한국 시각으로 오늘을 포함한 최근 7개 날짜를 봅니다. 대화방 구분 없이 직접 보낸 글이나 사진이 있는 날짜가 3일 이상이면 계정당 한 번 셉니다. 운영진 계정과 삭제된 메시지는 집계에서 빠집니다.</p>
             </section>
         </div>
         <section class="pub-card readiness-model-usage">

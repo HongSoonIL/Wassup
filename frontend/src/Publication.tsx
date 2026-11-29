@@ -648,6 +648,7 @@ function CandidateCard({
 }
 
 function Studio() {
+  const daysUrl = document.getElementById('root')?.dataset.daysUrl
   const readinessUrl = document.getElementById('root')?.dataset.readinessUrl
   const rulesUrl = document.getElementById('root')?.dataset.rulesUrl
   const [adminLinks] = useState<{ label: string; url: string }[]>(() =>
@@ -738,7 +739,8 @@ function Studio() {
     <>
       <div className="pub-title">
         <h1>주간 발행</h1>
-        <nav className="pub-by" aria-label="스튜디오 바로가기">
+        <nav className="pub-by studio-shortcuts" aria-label="스튜디오 바로가기">
+          {daysUrl && <a href={date ? `${daysUrl}?${new URLSearchParams({ date })}` : daysUrl}>캐릭터 일상</a>}
           {readinessUrl && <a href={readinessUrl}>운영 현황</a>}
           {rulesUrl && <a href={rulesUrl}>대화 규칙</a>}
           <a href="/feed/">친구 피드 ↗</a>

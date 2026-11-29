@@ -3,7 +3,7 @@ import { ArrowLeft, Brain, ChevronRight, Settings, UserPlus, UsersRound } from '
 import AccountSettings, { type AccountSettingsData } from './AccountSettings'
 import FriendMemory from './FriendMemory'
 import { csrfToken } from './chat'
-import { PageTitle, SectionTitle } from './PageParts'
+import { PageTitle, RetryNotice, SectionTitle } from './PageParts'
 import { OwnTimeline } from './PersonalPosts'
 import { PreferenceEditor, PreferenceSummary } from './ProfilePreferences'
 import type { PreferenceSnapshot } from './ProfilePreferences'
@@ -28,7 +28,7 @@ function MemoriesPicker({ data, error, retry }: FriendsOverview) {
   const [room, setRoom] = useState('')
   const friend = data?.friends.find(friend => String(friend.room_id) === room)
   return <section className="me-panel me-memories" aria-label="친구별 대화 기억">
-    {error && <div role="alert">{error} <button type="button" className="people-secondary" onClick={retry}>다시 불러오기</button></div>}
+    {error && <RetryNotice onRetry={retry}>{error}</RetryNotice>}
     {!data && !error && <p role="status">친구를 불러오는 중…</p>}
     {data?.friends.length === 0 && <p>친구를 추가하면 여기서 친구별 대화 기억을 관리할 수 있어요.</p>}
     {!!data?.friends.length && <div className="me-form me-memory-picker">
@@ -63,13 +63,17 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
     <PageTitle action={back}>프로필 편집</PageTitle>
     <form method="post" action="/me/?section=edit" className="me-panel me-form">{token}
       <label htmlFor="nickname">닉네임</label>
-      <input id="nickname" name="nickname" maxLength={20} defaultValue={profile.nickname} placeholder={profile.username}/>
-      {profile.errors.nickname && <p role="alert">{profile.errors.nickname.join(' ')}</p>}
+      <input id="nickname" name="nickname" maxLength={20} defaultValue={profile.nickname} placeholder={profile.username}
+        aria-invalid={Boolean(profile.errors.nickname)} aria-describedby={profile.errors.nickname ? 'nickname-error' : undefined}/>
+      {profile.errors.nickname && <p id="nickname-error" role="alert">{profile.errors.nickname.join(' ')}</p>}
       <label htmlFor="bio">한 줄 소개</label>
-      <input id="bio" name="bio" maxLength={80} defaultValue={profile.bio}/>
-      {profile.errors.bio && <p role="alert">{profile.errors.bio.join(' ')}</p>}
+      <input id="bio" name="bio" maxLength={80} defaultValue={profile.bio}
+        aria-invalid={Boolean(profile.errors.bio)} aria-describedby={profile.errors.bio ? 'bio-error' : undefined}/>
+      {profile.errors.bio && <p id="bio-error" role="alert">{profile.errors.bio.join(' ')}</p>}
       <fieldset className="birthday-fields"><legend>생일</legend>
-        <div><select name="birthday_month" aria-label="생일 월" value={month} onChange={event => {
+        <div><select name="birthday_month" aria-label="태어난 달" value={month}
+          aria-invalid={Boolean(profile.errors.birthday_month)}
+          aria-describedby={profile.errors.birthday_month ? 'birthday_month-error' : undefined} onChange={event => {
           const next = event.target.value
           setMonth(next)
           if (!next || Number(day) > daysInMonth(next)) setDay('')
@@ -77,13 +81,16 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
           <option value="">월 선택</option>{Array.from({ length: 12 }, (_, i) =>
             <option key={i} value={i + 1}>{i + 1}월</option>)}
         </select>
-        <select name="birthday_day" aria-label="생일 일" value={day} disabled={!month} onChange={event => setDay(event.target.value)}>
+        <select name="birthday_day" aria-label="태어난 날" value={day} disabled={!month}
+          aria-invalid={Boolean(profile.errors.birthday_day)} aria-describedby={profile.errors.birthday_day ? 'birthday_day-error' : undefined}
+          onChange={event => setDay(event.target.value)}>
           <option value="">일 선택</option>{Array.from({ length: daysInMonth(month) }, (_, i) =>
             <option key={i} value={i + 1}>{i + 1}일</option>)}
         </select></div>
-        {['birthday_month', 'birthday_day'].map(key => profile.errors[key] && <p key={key} role="alert">{profile.errors[key].join(' ')}</p>)}
-        <label><input type="checkbox" name="birthday_shared" disabled={!month || !day} defaultChecked={profile.birthday_shared}/>친구에게 생일 공개</label>
-        <small>공개하면 새로 추가한 친구도 생일을 알아요. ‘먼저 연락받기’를 켠 친구는 생일에 축하를 보낼 수 있어요.</small>
+        {['birthday_month', 'birthday_day'].map(key => profile.errors[key] && <p key={key} id={key + '-error'} role="alert">{profile.errors[key].join(' ')}</p>)}
+        <label><input type="checkbox" name="birthday_shared" disabled={!month || !day} defaultChecked={profile.birthday_shared}
+          aria-describedby="birthday-sharing-note"/>친구에게 생일 공개</label>
+        <small id="birthday-sharing-note">공개하면 새로 추가한 친구도 생일을 알 수 있어요. ‘먼저 연락받기’를 켠 친구는 생일에 축하 메시지를 보낼 수 있어요.</small>
       </fieldset>
       <div className="me-actions"><button className="people-primary" type="submit">저장</button>
         <a className="people-secondary" href="/me/">취소</a></div>

@@ -33,9 +33,8 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .friend-row .ws-identity-detail,.chat-activity { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .row-meta { align-self:flex-start; display:grid; justify-items:end; gap:4px; color:var(--ws-muted); font-size:var(--ws-meta); font-variant-numeric:tabular-nums; white-space:nowrap }
 .room-unread { min-width:19px; text-align:center; color:var(--ws-ink); background:var(--ws-lime); border-radius:12px; padding:1px 5px; font-weight:750 }
-.inbox-notice,.inbox-empty { padding:11px 10px; color:var(--ws-muted); font-size:14px }
-.inbox-notice button { margin-inline-start:3px; text-decoration:underline; text-underline-offset:3px }
-.inbox-empty a { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-weight:700; color:var(--ws-ink) }
+.inbox-notice { padding:8px 10px; font-size:var(--ws-control) }
+p.inbox-notice { color:var(--ws-muted) }
 .inbox-placeholder { display:grid; place-content:center; justify-items:center; gap:12px; padding:24px; text-align:center; color:var(--ws-muted); background:var(--ws-paper); font-size:15px }
 .inbox-placeholder svg { box-sizing:content-box; padding:13px; color:#586d3f; background:#eaf0e2; border-radius:50% }
 .side-photo { margin:24px 8px 8px }
@@ -60,9 +59,10 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .info { margin-left:auto }
 
 .thread { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; overflow-anchor:none; scrollbar-width:thin; scrollbar-color:#cbd2c3 transparent }
+.thread:focus-visible { outline:3px solid #577823; outline-offset:-3px }
 .thread-inner { max-width:850px; margin:auto; padding:7px clamp(20px,3.2vw,44px) 24px }
 .day { display:flex; justify-content:center; margin:20px 0 18px }
-.day time { padding:4px 11px; border-radius:14px; background:#e9ede3; color:#536049; font-size:11px; font-weight:600; line-height:1.45; letter-spacing:-.02em }
+.day time { padding:4px 11px; border-radius:14px; background:#e9ede3; color:#536049; font-size:var(--ws-meta); font-weight:600; line-height:1.45 }
 .line { display:flex; margin:4px 0 }
 .line.start { margin-top:16px }
 .line.out { justify-content:flex-end }
@@ -75,7 +75,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .out .bubble-row { flex-direction:row-reverse }
 .bubble {
   min-width:0; padding:9px 13px; border:1px solid #dee3d7; border-radius:16px; background:var(--ws-surface);
-  font-size:15px; line-height:1.55; letter-spacing:-.026em; white-space:pre-wrap; overflow-wrap:anywhere;
+  font-size:var(--ws-body); line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;
 }
 .in.start .bubble { border-top-left-radius:5px }
 .out .bubble { background:#e2f2be; border-color:#d5e6ad }
@@ -89,7 +89,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .message-photo { width:100%; min-width:min(180px,40vw); aspect-ratio:1.55; border-radius:12px }
 .message-photo-unavailable { display:grid; place-content:center; justify-items:center; gap:6px; background:#edf0e8; color:var(--ws-muted); font-size:12px }
 .with-photo>.message-text { display:block; padding:6px 8px 4px }
-.timestamp { display:grid; gap:1px; flex:none; padding-bottom:2px; color:#65705d; font-size:10px; line-height:1.3; font-variant-numeric:tabular-nums }
+.timestamp { display:grid; gap:1px; flex:none; padding-bottom:2px; color:var(--ws-muted); font-size:.75rem; line-height:1.3; font-variant-numeric:tabular-nums }
 .timestamp strong { color:#557529; text-align:right; font-size:11px }
 .typing { display:flex; align-items:center; gap:7px; width:max-content; margin:12px 0 0 42px; color:var(--ws-muted); font-size:12px; font-weight:600 }
 .typing-dots { display:flex; gap:3px; padding:9px 8px; border:1px solid var(--ws-line); border-radius:4px 12px 12px; background:var(--ws-surface) }
@@ -104,6 +104,9 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 @keyframes chat-profile-in { from { transform:translateY(8px); opacity:0 } to { transform:none; opacity:1 } }
 @media (prefers-reduced-motion:reduce) { .typing-dots { display:none } }
 .notice,.empty,.older,.profile-load { padding:10px; text-align:center; color:var(--ws-muted); font-size:13px }
+.chat-load-error { padding:4px 16px; justify-content:center; border-bottom:1px solid var(--ws-line); background:var(--ws-surface) }
+.chat-send-status { max-width:800px; margin:0 auto 5px; color:var(--ws-muted); font-size:var(--ws-meta) }
+.foot > .notice[role=alert],.thread-inner > .notice[role=alert],.profile-load.ws-retry { color:#912f22 }
 .empty { padding-block:60px }
 .older { display:block; min-height:44px; margin:auto; text-decoration:underline; text-underline-offset:3px }
 .new-below { height:0; z-index:1; display:flex; justify-content:center; }
@@ -114,8 +117,9 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .composer { display:flex; align-items:flex-end; gap:8px; padding:3px 4px 3px 16px; border:1px solid #dce2d5; border-radius:25px; background:#f5f6f1 }
 .composer:focus-within { border-color:#849d62; box-shadow:0 0 0 1px #849d6230 }
 .composer textarea { flex:1; min-width:0; resize:none; color:var(--ws-ink); background:transparent; padding:10px 0; border:0; font:inherit; font-size:16px; line-height:24px; max-height:min(100px,22dvh); field-sizing:content }
-.composer textarea::placeholder { color:#75806a }
+.composer textarea::placeholder { color:var(--ws-muted) }
 .composer textarea:focus { outline:0 }
+.composer:has(textarea:focus-visible) { outline:2px solid #577823; outline-offset:2px }
 .send { display:grid; place-items:center; width:44px; height:44px; flex:none; border-radius:50%; background:var(--ws-lime); color:#26331b }
 .send:disabled { color:#647157; background:#e1e7d8 }
 .chat-quote { display:flex; align-items:center; gap:9px; min-width:0; white-space:normal; text-align:start }
@@ -134,7 +138,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .chat-profile-bar h2 { font-size:15px; font-weight:700 }
 .chat-profile-dialog>.ws-profile { padding:16px 22px 22px; background:var(--ws-paper) }
 .profile-load { padding:30px 20px }
-.profile-load button { padding:8px; text-decoration:underline }
+.profile-load.ws-retry { justify-content:center }
 
 @media (max-width:840px), (pointer:coarse) and (max-height:520px) {
   html:has(.messaging),body:has(.messaging) { overflow:hidden; overscroll-behavior:none }

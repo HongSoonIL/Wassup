@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Heart } from 'lucide-react'
 import { apiResponse, csrfToken, RequestError } from './chat'
 import './social.css'
@@ -13,6 +13,7 @@ const notify = (key: string, state: LikeState) => changes.dispatchEvent(new Cust
 
 export default function PostLike({ post }: { post: Post }) {
   const key = post.id + ':' + post.version
+  const button = useRef<HTMLButtonElement>(null)
   const [edit, setEdit] = useState<{ post: Post; state: LikeState } | null>(null)
   const state = pending.get(key) ?? (edit?.post === post ? edit.state : { liked: post.liked })
 
@@ -42,12 +43,16 @@ export default function PostLike({ post }: { post: Post }) {
   }
 
   return <span className="ws-post-like">
-    <button type="button" className="ws-like-button" aria-pressed={state.liked} disabled={state.busy}
+    <button ref={button} type="button" className="ws-like-button" aria-pressed={state.liked}
+      aria-disabled={state.busy} aria-busy={state.busy}
       onClick={() => void save(!state.liked)}>
       <Heart size={17} fill={state.liked ? 'currentColor' : 'none'} aria-hidden="true"/>좋아요
     </button>
     {state.error && <span className="ws-like-error" role="alert">{state.error}
-      <button type="button" onClick={() => void save(!state.liked)}>다시 시도</button>
+      <button type="button" onClick={() => {
+        button.current?.focus({ preventScroll: true })
+        void save(!state.liked)
+      }}>다시 시도</button>
     </span>}
   </span>
 }

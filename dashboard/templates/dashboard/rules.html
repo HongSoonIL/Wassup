@@ -6,19 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>대화 규칙 · wassup</title>
     <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
+    <link rel="stylesheet" href="{% static 'dashboard/studio.css' %}">
     <link rel="stylesheet" href="{% static 'dashboard/rules.css' %}">
 </head>
 <body class="pub">
-    <header>
-        <a href="/" aria-label="wassup 홈">wassup<span>.</span></a>
-        <nav aria-label="스튜디오 메뉴">
-            {% if perms.world.publish_week %}
-            <a href="/studio/">주간 발행</a>
-            <a href="{% url 'studio-readiness' %}">운영 현황</a>
-            {% endif %}
-            <form method="post" action="/logout/">{% csrf_token %}<button>로그아웃</button></form>
-        </nav>
-    </header>
+    {% include 'dashboard/studio_header.html' with current='rules' %}
     <main class="dialogue-rules">
         <div class="pub-title">
             <h1>대화 규칙</h1>

@@ -4,7 +4,6 @@ import re
 from datetime import date, datetime, time, timedelta
 from hashlib import blake2s
 from unicodedata import normalize
-from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db.models import F, Q
@@ -12,10 +11,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from llm.weekly import FIELDS, WeeklyError, previous_versions
+from .clock import KST, dated_slots
 from .models import Character, FeedPost, PostPhoto, SchoolEvent
-
-
-KST = ZoneInfo('Asia/Seoul')
 
 
 def due_week_start(now):
@@ -45,18 +42,32 @@ def calendar_for(start):
     return [calendar_entry(e) for e in rows.order_by('pk')]
 
 
-def routines_for(person, start):
+def approved_days_for(person, start, now):
+    return dict(person.days.filter(
+        day__gte=start, day__lt=start + timedelta(days=7),
+        published_at__lte=now, published__isnull=False,
+    ).order_by('day').values_list('day', 'published'))
+
+
+def routines_for(person, start, approved_days):
+    weekly = ((start + timedelta(days=slot.weekday), slot) for slot in person.routines.all())
+    schedule = [(day, slot) for day, slot in weekly if day not in approved_days]
+    schedule.extend((day, slot) for day, payload in approved_days.items() for slot in dated_slots(payload))
     return [
         {
-            'date': (start + timedelta(days=r.weekday)).isoformat(),
-            'weekday': '월화수목금토일'[r.weekday],
-            'start': r.start_time.isoformat(),
-            'end': '24:00' if r.end_time == time.min else r.end_time.isoformat(),
-            'activity': r.activity,
-            'state': r.state,
+            'date': day.isoformat(),
+            'weekday': '월화수목금토일'[day.weekday()],
+            'start': slot.start_time.isoformat(),
+            'end': '24:00' if slot.end_time == time.min else slot.end_time.isoformat(),
+            'activity': slot.activity,
+            'state': slot.state,
         }
-        for r in person.routines.all()
+        for day, slot in sorted(schedule, key=lambda row: (row[0], row[1].start_time))
     ]
+
+
+def approved_diaries_for(approved_days):
+    return [{'date': day.isoformat(), 'diary': payload['diary']} for day, payload in approved_days.items()]
 
 
 def publish_windows(start, routines, now):
@@ -145,7 +156,8 @@ def contexts_for(start, calendar, now):
         raise WeeklyError('seed_world로 도현과 서윤의 캐릭터·페르소나를 준비한 뒤 다시 시도해 주세요.')
     contexts = []
     for p in people:
-        routines = routines_for(p, start)
+        approved = approved_days_for(p, start, now)
+        routines = routines_for(p, start, approved)
         history = list(
             recent_publications(start, now).filter(character=p).select_related('photo').order_by('published_at', 'pk')
         )
@@ -161,6 +173,8 @@ def contexts_for(start, calendar, now):
                 'season': season(start.month),
                 'school_calendar': calendar,
                 'routines': routines,
+                # Approved future days are editorial sources, not past events or chat memories.
+                'approved_diaries': approved_diaries_for(approved),
                 'publish_windows': publish_windows(start, routines, now),
                 'character': {
                     'id': p.pk,
@@ -196,6 +210,16 @@ def contexts_for(start, calendar, now):
     return contexts
 
 
+def schedule_conflict(event, publish, routines):
+    return any(
+        slot['date'] == at.date().isoformat()
+        and slot['state'] in blocked
+        and slot['start'] <= at.time().isoformat() < slot['end']
+        for at, blocked in ((event, ('sleep',)), (publish, ('sleep', 'class')))
+        for slot in routines
+    )
+
+
 def timing_issues(start, event_at, publish_at, now, routines, calendar):
     event = timezone.localtime(event_at or publish_at, KST)
     publish = timezone.localtime(publish_at, KST)
@@ -215,14 +239,8 @@ def timing_issues(start, event_at, publish_at, now, routines, calendar):
         ):
             result.append('calendar_conflict')
             break
-    for slot in routines:
-        for at, blocked in ((event, ('sleep',)), (publish, ('sleep', 'class'))):
-            if (
-                slot['date'] == at.date().isoformat()
-                and slot['state'] in blocked
-                and slot['start'] <= at.time().isoformat() < slot['end']
-            ):
-                return result + ['schedule_conflict']
+    if schedule_conflict(event, publish, routines):
+        result.append('schedule_conflict')
     return result
 
 

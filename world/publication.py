@@ -12,10 +12,13 @@ from django.utils import timezone
 
 from llm import weekly
 
-from .clock import world_now
+from .clock import schedule_at, world_now
 from .models import Character, FeedPost, PostPhoto, PostRevision, PublicationWeek
+from .models import State as RoutineState
 from .weekly import (
     KST,
+    approved_days_for,
+    approved_diaries_for,
     calendar_entry,
     calendar_for,
     candidates_for,
@@ -25,6 +28,7 @@ from .weekly import (
     previous_candidates,
     recent_publications,
     routines_for,
+    schedule_conflict,
     timing_issues,
 )
 
@@ -94,11 +98,11 @@ def clear_stale_previous(post, now):
     return True
 
 
-def revise(post, state):
+def revise(post, state, *, last_error=''):
     post.version += 1
     post.state = state
     post.approved_version = post.approved_by_id = post.approved_at = None
-    post.last_error = ''
+    post.last_error = last_error
     post.save()
     snapshot(post)
 
@@ -115,6 +119,17 @@ def invalidate_event(event):
             advance(week)
 
 
+def current_routines(person, week_start, now):
+    return routines_for(person, week_start, approved_days_for(person, week_start, now))
+
+
+def lock_day_approvals():
+    # Match the schedule check to the write under concurrent approvals, even for a new day row.
+    # Always acquire this before the week lock and after the calendar table lock, if needed.
+    with connection.cursor() as cursor:
+        cursor.execute('LOCK TABLE world_characterday IN SHARE MODE')
+
+
 def issues(post, now):
     result = []
     if not post.photo_id:
@@ -129,7 +144,7 @@ def issues(post, now):
             post.event_at,
             post.publish_at,
             now,
-            routines_for(post.character, post.week.start),
+            current_routines(post.character, post.week.start, now),
             [calendar_entry(e) for e in post.events.all()],
         )
     )
@@ -175,7 +190,7 @@ def edit(week_id, post_id, revision, changes, *, version=None):
     if changes.keys() & {'event_at', 'publish_at'}:
         problems = timing_issues(
             week.start, post.event_at, post.publish_at, now,
-            routines_for(post.character, week.start), [calendar_entry(e) for e in post.events.all()],
+            current_routines(post.character, week.start, now), [calendar_entry(e) for e in post.events.all()],
         )
         if problems:
             raise ReviewError(
@@ -197,6 +212,7 @@ def edit(week_id, post_id, revision, changes, *, version=None):
 def approve(week_id, revision, user):
     from .photo_jobs import status_for
 
+    lock_day_approvals()
     week = locked_week(week_id, revision)
     drafts = list(week.posts.filter(state=State.DRAFT).select_related('week', 'photo', 'character'))
     if not drafts:
@@ -311,6 +327,7 @@ def store_week(week, calendar, contexts, rows):
     # Acquire it before the week lock to match SchoolEvent.save's invalidation order.
     with connection.cursor() as cursor:
         cursor.execute('LOCK TABLE world_schoolevent IN SHARE MODE')
+    lock_day_approvals()
     live = current_claim(week).select_for_update().first()
     if live is None:
         return
@@ -340,9 +357,12 @@ def store_week(week, calendar, contexts, rows):
     people = Character.objects.filter(pk__in=[c['character']['id'] for c in contexts]).prefetch_related(
         'routines'
     )
-    current_routines = {p.pk: routines_for(p, week.start) for p in people}
-    if any(current_routines.get(c['character']['id']) != c['routines'] for c in contexts):
-        raise weekly.WeeklyError('캐릭터 일과가 바뀌었어요. 새 시간표로 다시 생성해 주세요.')
+    new_context = {}
+    for person in people:
+        approved = approved_days_for(person, week.start, now)
+        new_context[person.pk] = (routines_for(person, week.start, approved), approved_diaries_for(approved))
+    if any(new_context.get(c['character']['id']) != (c['routines'], c['approved_diaries']) for c in contexts):
+        raise weekly.WeeklyError('캐릭터 일과나 일기가 바뀌었어요. 최신 기록으로 다시 생성해 주세요.')
     posts = [
         FeedPost(week=live, **{key: value for key, value in row.items() if key != 'calendar_ids'})
         for row in rows
@@ -413,7 +433,8 @@ def dispatch_publications(now=None, limit=100):
         except (OSError, ValueError, Image.DecompressionBombError, SyntaxError):
             available = False
         with transaction.atomic():
-            PublicationWeek.objects.select_for_update().get(pk=candidate.week_id)
+            lock_day_approvals()
+            week = PublicationWeek.objects.select_for_update().get(pk=candidate.week_id)
             post = FeedPost.objects.get(pk=candidate.pk)
             if (
                 post.state != State.SCHEDULED
@@ -422,8 +443,19 @@ def dispatch_publications(now=None, limit=100):
                 or post.approved_version != post.version
             ):
                 continue
+            dispatched_at = instant if now is not None else world_now()
+            event = timezone.localtime(post.event_at or post.publish_at, KST)
+            publish = timezone.localtime(post.publish_at, KST)
+            slot, _ = schedule_at(post.character, dispatched_at)
+            if (
+                schedule_conflict(event, publish, current_routines(post.character, week.start, dispatched_at))
+                or (slot and slot.state in (RoutineState.CLASS, RoutineState.SLEEP))
+            ):
+                revise(post, State.DRAFT, last_error='일과와 겹치는 예약이에요. 사건·발행 시각을 다시 검토해 주세요.')
+                advance(week)
+                continue
             post.state = State.PUBLISHED if available else State.FAILED
-            post.published_at = (instant if now is not None else world_now()) if available else None
+            post.published_at = dispatched_at if available else None
             post.last_error = (
                 '' if available else '사진을 읽을 수 없어요. 자산을 복구한 뒤 다시 시도해 주세요.'
             )

@@ -1,0 +1,22 @@
+.pub .studio-header nav { flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
+.pub .studio-header nav a,
+.pub .studio-header nav button,
+.pub .studio-shortcuts a { display: inline-flex; align-items: center; min-height: 44px; }
+.pub .studio-header nav a[aria-current='page'] {
+  color: #365322;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.pub .studio-shortcuts { flex-wrap: wrap; justify-content: flex-start; gap: 0 14px; }
+.pub .studio-shortcuts a:hover,
+.pub .studio-header nav a:hover { text-decoration: underline; }
+.pub .studio-header :focus-visible,
+.pub .studio-shortcuts :focus-visible {
+  outline: 2px solid #547029;
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .pub .studio-header { flex-wrap: wrap; gap: 10px; }
+  .pub .studio-header nav { justify-content: flex-start; }
+  .pub-title:has(.studio-shortcuts) { align-items: flex-start; flex-direction: column; gap: 0; }
+}

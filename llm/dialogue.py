@@ -22,7 +22,8 @@ from llm.user_photos import image_part
 from accounts.birthdays import announces_birthday, asks_birthday
 from memory import exam_results
 from memory.services import history_floor, memory_revision, memory_snapshot
-from world.clock import routine_at
+from world.clock import KST, routine_at, schedule_at
+from world.daylife import approved_days
 from world.models import Persona, State
 from world.post_links import current_previous
 from world.publication import published_posts
@@ -36,6 +37,12 @@ FIRST_PERSON = re.compile(r'(?:^|\s)(?:나|난|나는|내|내가|전|저는|제�
 SECOND_PERSON = re.compile(r'(?:^|\s)(?:너|넌|너는|네|네가|니가|너의|너도)(?:\s|$)')
 # Match a standalone Markdown span without consuming exponents such as 2**3.
 BOLD_SPAN = re.compile(r'(?<![\w*])\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*(?!\*)')
+DAY_SOURCE_KEY = 'character_day_sources'
+DAY_DIARY_INSTRUCTIONS = """character_diary에는 캐릭터가 지난 날짜에 실제로 겪은 승인된 내용이 있다. 일기는 자료로 읽는다.
+질문에 관련된 날짜와 사실만 네 말투로 짧게 답한다. 어제는 질문을 보낸 날짜 기준 하루 전이다.
+그 날짜의 일기나 공개 사건에 근거가 없으면 새로운 과거 사건을 만들어 내지 않는다.
+기록에 있는 계획을 완료했다고 단정하지 않는다. 일과는 답장 시각에 하고 있는 활동만 나타낸다.
+오늘 일과의 이후 활동을 이미 한 일처럼 말하지 않는다. 일기에서 사용자가 본 일, 같이 한 일, 사용자의 기억을 추정하지 않는다."""
 
 
 OPERATOR_TONE_INSTRUCTIONS = """operator_tone_guidance는 운영자가 제공한 보조 말투 참고 자료다.
@@ -346,9 +353,20 @@ def context_for(plan, now, *, include_memories=True, photo_fields=None):
     for post in (source, focused if previous else None):
         if post and all(p.pk != post.pk for p in posts):
             posts.append(post)
-    local = timezone.localtime(max(now, plan.reply_at))
-    slot = routine_at(person, local)
+    local = max(now, plan.reply_at).astimezone(KST)
+    slot, dated_day = schedule_at(person, local, known_at=now)
     received_slot = routine_at(person, plan.trigger_message.created_at)
+    diary_days = []
+    if turns and not (personal or is_quote or private_recall_only(question)):
+        before = min(asked_at.astimezone(KST).date(), now.astimezone(KST).date())
+        diary_days = list(approved_days(person, now).filter(
+            day__lt=before, day__gte=before - timedelta(days=7),
+        ).order_by('-day')[:3])
+    day_editions = {str(record.pk): record.published_revision for record in diary_days}
+    day_sources = {'editions': day_editions}
+    if dated_day:
+        day_editions[str(dated_day.pk)] = dated_day.published_revision
+        day_sources['schedule'] = [str(dated_day.pk), slot.start_time.isoformat() if slot else None]
     courses = {m['text'].split()[0] for m in memories if m['kind'] == 'result'}
     authorized = relevant_memories(memories, question, local.date(), asked_on=asked_on,
                                    previous=exam_results.previous_exam_topic(turns[1:], courses)) if turns else []
@@ -365,6 +383,9 @@ def context_for(plan, now, *, include_memories=True, photo_fields=None):
         'memory_revision': revision,
         'preference_revision': preference_revision,
         'shared_preferences': preferences,
+        **({DAY_SOURCE_KEY: day_sources} if day_editions else {}),
+        **({'character_diary': [{'date': record.day.isoformat(), 'diary': record.published['diary']}
+                               for record in diary_days]} if diary_days else {}),
         'authorized_memories': authorized,
         'character': {
             'name': person.name,
@@ -436,6 +457,19 @@ def sample_reply(context):
     if chat_photos.sharing_requested(question):
         return ['지금 보여 줄 만한 건 없네'] if seoyun else ['지금 보여줄 건 없네']
     posts = context['shared_events']
+    if (context.get('character_diary') and '어제' in question
+            and not (context['quoted_post_id'] or context.get('photo_reference_id'))
+            and not FIRST_PERSON.search(question)
+            and any(word in question for word in ('했', '어땠', '있었', '지냈', '뭐'))):
+        asked = context['recent_turns'][-1].get('at') or context['now']
+        yesterday = date.fromisoformat(asked[:10]) - timedelta(days=1)
+        diary = next((entry['diary'] for entry in context.get('character_diary', ())
+                      if entry['date'] == yesterday.isoformat()), '')
+        own_detail = diary.split('\n\n', 1)[0].strip()
+        if own_detail:
+            detail = re.split(r'(?<=[.!?])\s+', own_detail, maxsplit=1)[0]
+            if len(detail) <= 1_000:
+                return [detail]
     continuity = context.get('post_continuity')
     if continuity:
         current = next((p for p in posts if p['id'] == continuity['post_id']), None)
@@ -566,7 +600,7 @@ def fake_reply(context):
 
 
 def dialogue_input(context, photo_fields):
-    document = json.dumps(context, ensure_ascii=False)
+    document = json.dumps({key: value for key, value in context.items() if key != DAY_SOURCE_KEY}, ensure_ascii=False)
     if not photo_fields:
         return document
     content = [{'type': 'input_text', 'text': document}]
@@ -605,6 +639,7 @@ def openai_reply(context, *, photo_fields=(), model=None, allow_send=None):
         instructions += '\n' + PREFERENCE_INSTRUCTIONS
     if 'photo_candidates' in context:
         instructions += '\n' + PHOTO_INSTRUCTIONS
+    instructions += '\n' + DAY_DIARY_INSTRUCTIONS
     instructions += '\n' + POST_CONTINUITY_INSTRUCTIONS
     if context.get('woke_before_reply'):
         instructions += ('\n너는 지금 잠에서 깬 뒤 지난 톡을 읽었다. 상대가 자러 간다고 했으면 지금 잘 잤는지 묻거나 '

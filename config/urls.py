@@ -23,10 +23,12 @@ from django.views.generic import RedirectView
 
 from chat.views import chat_page, from_post
 from config.health import ready
+from dashboard.day_suggestions import suggest_page
 
 urlpatterns = [
     path('favicon.ico', RedirectView.as_view(url=static_url('dashboard/favicon.ico'), permanent=True)),
     path("health/ready/", ready),
+    path('studio/days/<int:pk>/suggest/', suggest_page, name='studio-day-suggest'),
     path('', include('accounts.urls')),
     path('', include('dashboard.urls')),
     path('admin/', admin.site.urls),

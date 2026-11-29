@@ -4,7 +4,6 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -20,12 +19,11 @@ from llm import proactive as provider
 from memory import exam_results
 from memory.models import Memory, RoomMemoryState
 from memory.services import memory_snapshot, room_memories
-from world.clock import active_routines, world_now
-from world.models import State
+from world.clock import KST, active_slot_value, world_now
+from world.models import Character, State
 
 
 logger = logging.getLogger(__name__)
-KST = ZoneInfo('Asia/Seoul')
 CANDIDATE_LIMIT = 32
 HISTORY_LIMIT = 24
 HISTORY_CHAR_LIMIT = 12_000
@@ -50,9 +48,14 @@ def _day_in_window(now):
     return local.date() if 10 <= local.hour < 21 else None
 
 
-def _slots(now):
-    with timezone.override(KST):
-        return active_routines(now).order_by('-start_time', 'pk')
+def _free_slot(character_id, now):
+    character = OuterRef('pk')
+    return Character.objects.filter(pk=character_id).alias(
+        slot_state=active_slot_value(now, 'state', character),
+    ).filter(slot_state=State.FREE).annotate(
+        slot_id=active_slot_value(now, 'pk', character),
+        activity=active_slot_value(now, 'activity', character),
+    ).values_list('slot_id', 'activity').first()
 
 
 def _active_claims(user_id, day, now):
@@ -73,7 +76,6 @@ def _candidates(day, now):
     pending = ReplyPlan.objects.filter(room_id=OuterRef('source__room_id'), status__in=ACTIVE)
     deliveries = ProactiveDelivery.objects.filter(user_id=OuterRef(room + 'user_id'))
     last = ProactiveDelivery.objects.filter(room_id=OuterRef('source__room_id')).order_by('-sent_at')
-    current_slot = _slots(now).filter(character_id=OuterRef(room + 'character_id'))
     return list(
         Memory.objects.filter(
             kind=Memory.Kind.SCHEDULE, event_date=day - timedelta(days=1),
@@ -88,7 +90,7 @@ def _candidates(day, now):
             Q(proactive_claim__isnull=True)
             | Q(proactive_claim__status=ProactiveClaim.Status.PENDING, proactive_claim__available_at__lte=now),
         ).alias(
-            slot_state=Subquery(current_slot.values('state')[:1]),
+            slot_state=active_slot_value(now, 'state', OuterRef(room + 'character_id')),
             last_proactive=Subquery(last.values('sent_at')[:1]),
         ).filter(slot_state=State.FREE)
         .order_by(F('last_proactive').asc(nulls_first=True), 'source__room_id', 'pk')
@@ -109,7 +111,7 @@ def _eligible_schedule(room, state, schedule_id, day):
     ).select_related('source').first()
 
 
-def _context(room, slot, schedule, floor, now):
+def _context(room, activity, schedule, floor, now):
     event_start = datetime.combine(schedule.event_date, time.min, tzinfo=KST)
     # Start at the disclosure or the start of the event day, whichever includes
     # more context. If we cannot see the full relevant interval, decline safely.
@@ -129,7 +131,7 @@ def _context(room, slot, schedule, floor, now):
             'personality': persona.personality, 'speech_rules': persona.speech_rules,
             'example_dialogues': persona.example_dialogues, 'taboos': persona.taboos,
         } if persona else '',
-        'activity': slot.activity,
+        'activity': activity,
         'schedule': schedule.text,
         'event_date': schedule.event_date.isoformat(),
         'recent': recent,
@@ -158,8 +160,8 @@ def _claim(schedule_id, room_id, user_id, day):
         return None
     state = RoomMemoryState.objects.filter(room_id=room.pk).first()
     schedule = _eligible_schedule(room, state, schedule_id, day)
-    slot = _slots(now).filter(character_id=room.character_id).first()
-    if schedule is None or slot is None or slot.state != State.FREE:
+    slot = _free_slot(room.character_id, now)
+    if schedule is None or slot is None:
         return None
 
     inbound = _inbound_through(room)
@@ -172,7 +174,8 @@ def _claim(schedule_id, room_id, user_id, day):
     if inbound > claim.inbound_through or claim.attempts >= MAX_ATTEMPTS:
         _release(claim, status=ProactiveClaim.Status.DECLINED)
         return None
-    context = _context(room, slot, schedule, max(state.history_floor, state.result_history_floor), now)
+    slot_id, activity = slot
+    context = _context(room, activity, schedule, max(state.history_floor, state.result_history_floor), now)
     if context is None:
         _release(claim, status=ProactiveClaim.Status.DECLINED)
         return None
@@ -180,7 +183,7 @@ def _claim(schedule_id, room_id, user_id, day):
     claim.token, claim.available_at = uuid4(), now + LEASE
     claim.attempts += 1
     claim.save(update_fields=['token', 'available_at', 'attempts'])
-    return Followup(claim.pk, room.pk, claim.token, day, room.proactive_revision, state.revision, slot.pk, context)
+    return Followup(claim.pk, room.pk, claim.token, day, room.proactive_revision, state.revision, slot_id, context)
 
 
 @transaction.atomic
@@ -205,9 +208,8 @@ def _finish(followup, text, *, failed=False):
             or schedule.text != followup.context['schedule']):
         _release(claim, at=now)
         return None
-    slot = _slots(now).filter(character_id=room.character_id).first()
-    if (slot is None or slot.state != State.FREE or slot.pk != followup.slot_id
-            or slot.activity != followup.context['activity'] or room.reply_plans.filter(status__in=ACTIVE).exists()):
+    slot = _free_slot(room.character_id, now)
+    if slot != (followup.slot_id, followup.context['activity']) or room.reply_plans.filter(status__in=ACTIVE).exists():
         _release(claim, at=now)
         return None
     if failed and claim.attempts < MAX_ATTEMPTS:

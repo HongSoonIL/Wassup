@@ -1,5 +1,4 @@
 .user-layout {
-  --user-nav-bottom: 0px;
   display: grid;
   grid-template-columns: clamp(162px, 18vw, 220px) minmax(0, 1fr);
   max-width: 1416px;
@@ -56,8 +55,11 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 840px), (pointer: coarse) and (max-height: 520px) {
+  :root { --user-nav-bottom: calc(61px + env(safe-area-inset-bottom)); }
+  html:has(.user-layout:not(.user-layout--viewport)) {
+    scroll-padding-block-end: calc(var(--user-nav-bottom) + 8px);
+  }
   .user-layout {
-    --user-nav-bottom: calc(61px + env(safe-area-inset-bottom));
     display: block;
     padding-bottom: var(--user-nav-bottom);
   }
@@ -83,7 +85,7 @@
     inset: auto 0 0;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
-    min-height: var(--user-nav-bottom, calc(61px + env(safe-area-inset-bottom)));
+    min-height: var(--user-nav-bottom);
     padding: 5px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--ws-line);
     background: var(--ws-surface);

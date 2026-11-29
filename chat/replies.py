@@ -23,10 +23,10 @@ from config.llm import model_for
 from llm.chat_photos import POST_LINK_KEY, post_link_is_current
 from llm import personal_posts
 from chat.birthdays import delivered_in_chat
-from llm.dialogue import CHAT_REQUEST_TIMEOUT, context_for, exam_fallback, fake_reply, openai_reply, sample_reply
+from llm.dialogue import CHAT_REQUEST_TIMEOUT, DAY_SOURCE_KEY, context_for, exam_fallback, fake_reply, openai_reply, sample_reply
 from memory.services import enqueue, history_floor, memory_revision, remember_new_result, result_precision_changed
-from world.clock import world_now
-from world.models import FeedPost, PostPhoto
+from world.clock import KST, reply_schedule, slot_in_day, world_now
+from world.models import CharacterDay, FeedPost, PostPhoto
 from world.publication import published_posts
 
 
@@ -146,7 +146,7 @@ def _accept_message(message, source_post_id):
                                           created_at__range=(now - CONVERSATION_WINDOW, now))
                      .order_by('-created_at').values_list('created_at', flat=True).first())
         phone_open = last_sent is not None and now - last_sent <= PHONE_OPEN_WINDOW
-        timing = plan_reply(now, room.character.routines.all(),
+        timing = plan_reply(now, room.character.routines.all(), dated_slots=reply_schedule(room.character, now),
                             persona=getattr(room.character, 'persona', None),
                             continuing=last_sent is not None, phone_open=phone_open)
         demo_seconds = settings.WASSUP_REPLY_DEMO_SECONDS
@@ -225,7 +225,8 @@ def lock_current_posts(plan, versions, now):
         .select_for_update(no_key=True, of=('self',)).exists()
     ):
         return None
-    editions = {key: value for key, value in versions.items() if key not in (POST_LINK_KEY, personal_posts.KEY)}
+    editions = {key: value for key, value in versions.items()
+                if key not in (POST_LINK_KEY, personal_posts.KEY, DAY_SOURCE_KEY)}
     rows = (published_posts(plan.room.character_id, now).filter(pk__in=editions).select_related('photo')
             .order_by('pk').select_for_update(no_key=True, of=('self',)))
     posts = {str(post.pk): post for post in rows}
@@ -238,6 +239,8 @@ def lock_current_posts(plan, versions, now):
 
 def reply_context_versions(context):
     versions = {str(post['id']): post['version'] for post in context['shared_events']}
+    if DAY_SOURCE_KEY in context:
+        versions[DAY_SOURCE_KEY] = context[DAY_SOURCE_KEY]
     if personal_posts.KEY in context:
         versions[personal_posts.KEY] = context[personal_posts.KEY]['id']
     continuity = context.get('post_continuity')
@@ -248,9 +251,36 @@ def reply_context_versions(context):
     return versions
 
 
+def daily_sources_current(plan, now, sources):
+    local = max(now, plan.reply_at).astimezone(KST)
+    if not sources or 'schedule' not in sources:
+        # The reply used the weekly timetable. A first approval can replace it during generation.
+        if CharacterDay.objects.filter(character_id=plan.room.character_id, day=local.date(),
+                                       published_at__lte=now).select_for_update(no_key=True).exists():
+            return False
+    if not sources:
+        return True
+    versions = sources['editions']
+    rows = {str(row.pk): row for row in CharacterDay.objects.filter(
+        character_id=plan.room.character_id, pk__in=versions, published_at__lte=now,
+    ).order_by('pk').select_for_update(no_key=True).only('day', 'published', 'published_revision')}
+    if {key: row.published_revision for key, row in rows.items()} != versions:
+        return False
+    if 'schedule' in sources:
+        key, expected_start = sources['schedule']
+        row = rows[key]
+        if row.day != local.date():
+            return False
+        slot = slot_in_day(row.published, local.time())
+        return (slot.start_time.isoformat() if slot else None) == expected_start
+    return True
+
+
 def validate_reply_sources(plan, now):
     selection = plan.attachment
     versions = plan.context_versions.copy()
+    if not daily_sources_current(plan, now, versions.get(DAY_SOURCE_KEY)):
+        return False, None
     if selection is not None:
         key = str(selection['post_id'])
         version = selection['version']
@@ -272,13 +302,16 @@ def validate_reply_sources(plan, now):
 
 def sample_at_deadline(plan, now):
     context = context_for(plan, now)
+    if not daily_sources_current(plan, now, context.get(DAY_SOURCE_KEY)):
+        # The approval changed after the read. Refresh under the edition locks.
+        context = context_for(plan, now)
     versions = reply_context_versions(context)
     if plan.result or lock_current_posts(plan, versions, now) is None:
         # A prepared sequence lost its source, or this sample's snapshot raced an edit.
         context.update(shared_events=[], quoted_post_id=None, photo_reference_id=None)
         context.pop('post_continuity', None)
         context.pop(personal_posts.KEY, None)
-        versions = {}
+        versions = {DAY_SOURCE_KEY: context[DAY_SOURCE_KEY]} if DAY_SOURCE_KEY in context else {}
     plan.context_versions = versions
     plan.memory_revision = context['memory_revision']
     plan.preference_revision = context['preference_revision']
@@ -543,8 +576,10 @@ def prepare_next_reply():
             return True
         preference_revision = lock_preference_revision(room.user_id)
         deadline = plan.preference_retry_until or plan.reply_at
+        now = world_now()
         if (preference_revision != plan.preference_revision or memory_revision(plan.room_id) != plan.memory_revision
-                or world_now() >= min(deadline, plan.generation_until)):
+                or now >= min(deadline, plan.generation_until)
+                or not daily_sources_current(plan, now, context.get(DAY_SOURCE_KEY))):
             # Nothing from the old snapshot reaches durable storage. A fresh
             # generation may claim immediately while its delivery window is open.
             claimed.update(generation_token=None, generation_until=None)

@@ -1,5 +1,6 @@
 from datetime import time
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
@@ -180,3 +181,35 @@ class RoutineTemplate(models.Model):
     def clean(self):
         if self.start_time and self.end_time and self.end_time != time(0) and self.end_time <= self.start_time:
             raise ValidationError('끝 시각이 시작 시각보다 늦어야 해요. 자정을 넘으면 두 칸으로 나눠 주세요.')
+
+
+class CharacterDay(models.Model):
+    """One shared Korean calendar day and its last approved edition."""
+
+    character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name='days')
+    day = models.DateField()
+    revision = models.PositiveIntegerField(default=1)
+    draft = models.JSONField()
+    published = models.JSONField(null=True)
+    published_revision = models.PositiveIntegerField(null=True)
+    published_at = models.DateTimeField(null=True)
+    edited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    suggestion_token = models.UUIDField(null=True, editable=False)
+    suggestion_claimed_at = models.DateTimeField(null=True, editable=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['character', 'day'], name='day_life_character_day')]
+
+
+class DaySlot(models.Model):
+    """Queryable projection of the published slots for a character day."""
+
+    character_day = models.ForeignKey(CharacterDay, on_delete=models.CASCADE, related_name='published_slots')
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    activity = models.CharField(max_length=100)
+    state = models.CharField(max_length=10, choices=State.choices)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['character_day', 'start_time'], name='day_slot_unique_start')]

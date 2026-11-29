@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -10,10 +10,12 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from chat.models import Friendship, Message, ReplyBubble, ReplyPlan
+from chat.models import DailyChatUsage, Friendship, Message, ReplyBubble, ReplyPlan
 from llm.models import ProviderCall
 from world.models import Character, FeedPost, PublicationWeek
 from world.publication_models import PhotoJob
+
+from .readiness import weekly_chat_accounts
 
 
 NOW = datetime(2027, 4, 19, 9, tzinfo=ZoneInfo('Asia/Seoul'))
@@ -63,6 +65,7 @@ class ReadinessTests(TestCase):
         context = response.context
         self.assertEqual(context['delivered'], {'total': 0, 'late': 0, 'fallback': 0})
         self.assertEqual(context['activation'], {'signups': 0, 'chatted': 0})
+        self.assertEqual(context['weekly_chat_accounts'], 0)
         self.assertEqual(context['participation'], [
             {'days': days, 'signups': 0, 'chatted': 0, 'percent': None} for days in (1, 7)
         ])
@@ -267,3 +270,70 @@ class ReadinessTests(TestCase):
         ])
         self.assertContains(response, '2 / 4명 (50%)')
         self.assertContains(response, '1 / 2명 (50%)')
+
+    def test_weekly_chat_counts_accounts_across_rooms_and_kst_dates(self):
+        midnight = NOW.replace(hour=0)
+        start = midnight - 6 * DAY
+        second_character = Character.objects.create(name='도현', age=23)
+
+        def room(name, **flags):
+            user = get_user_model().objects.create_user(name, **flags)
+            return Friendship.objects.create(user=user, character=self.character)
+
+        def send(room, at, sender='user', **fields):
+            return room.messages.create(created_at=at.astimezone(UTC), sender=sender, **fields)
+
+        returning = room('private-account-name')
+        second_room = Friendship.objects.create(user=returning.user, character=second_character)
+        send(returning, start, text='private-message-body')
+        send(second_room, midnight - TICK, kind='photo')
+        send(returning, midnight)
+        send(second_room, midnight + TICK)
+
+        frequent = room('frequent')
+        for day in range(7):
+            send(frequent, start + day * DAY)
+
+        # Every other account has at most two qualifying dates, even with these extra rows.
+        boundary = room('outside-window')
+        for at in (start - TICK, start + DAY, NOW - DAY, NOW + TICK):
+            send(boundary, at)
+
+        quiet = room('quiet')
+        send(quiet, start)
+        send(quiet, start + TICK)
+        send(quiet, start + DAY)
+        quiet_second = Friendship.objects.create(user=quiet.user, character=second_character)
+        for at in (midnight - 2 * DAY, midnight - DAY, midnight):
+            send(quiet, at, sender='character')
+            ProviderCall.objects.create(started_at=at, purpose='chat', model='synthetic-model', failed=False, elapsed_ms=1)
+        DailyChatUsage.objects.create(user=quiet.user, day=NOW.date(), sent=3)
+        send(quiet_second, midnight - DAY).delete()
+        send(quiet_second, midnight)
+        quiet_second.delete()
+
+        for flags in ({'is_staff': True}, {'is_superuser': True}):
+            employee = room(next(iter(flags)), **flags)
+            for at in (start, midnight - TICK, NOW):
+                send(employee, at)
+
+        with self.assertNumQueries(1):
+            self.assertEqual(weekly_chat_accounts(NOW.astimezone(UTC)), 2)
+        response = self.snapshot()
+        self.assertEqual(response.context['weekly_chat_accounts'], 2)
+        self.assertContains(response, '<div><dt>해당 계정 수</dt><dd>2개</dd></div>', html=True)
+        monitor = self.client.get(reverse('admin-monitor'))
+        self.assertEqual(monitor.json()['weekly_chat_accounts'], 2)
+        self.assertNotContains(monitor, returning.user.username)
+        self.assertNotContains(monitor, 'private-message-body')
+        send(boundary, NOW)
+        self.assertEqual(weekly_chat_accounts(NOW), 3)
+
+    def test_weekly_chat_rolls_at_seoul_midnight(self):
+        midnight = NOW.replace(hour=0)
+        room = Friendship.objects.create(user=self.operator, character=self.character)
+        for at in (midnight - 7 * DAY, midnight - 2 * DAY, midnight - TICK):
+            room.messages.create(sender='user', created_at=at)
+
+        self.assertEqual(weekly_chat_accounts((midnight - TICK).astimezone(UTC)), 1)
+        self.assertEqual(weekly_chat_accounts(midnight.astimezone(UTC)), 0)

@@ -1,4 +1,4 @@
-import { EmptyState, SectionTitle } from './PageParts'
+import { EmptyState, RetryNotice, SectionTitle } from './PageParts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowRight, MessageCircle } from 'lucide-react'
@@ -95,7 +95,7 @@ export function InboxList({ friends, error, retry, room, demo = false, onDemoSel
   return <aside className="side" aria-label="대화 목록">
     {demo && <span className="brand" aria-label="wassup">wassup<span className="brand-dot">.</span></span>}
     {room !== undefined && <div className="side-heading"><SectionTitle>대화</SectionTitle></div>}
-    {error && <p className="inbox-notice" role="status">{error} <button onClick={retry}>다시 시도</button></p>}
+    {error && <RetryNotice className="inbox-notice" onRetry={retry}>{error}</RetryNotice>}
     {friends === null && !error && <p className="inbox-notice" role="status">대화 목록을 불러오는 중…</p>}
     {friends?.length === 0 && <EmptyState action={<a className="people-secondary" href="/discover/">첫 친구 만나기 <ArrowRight size={16}/></a>}>아직 대화할 친구가 없어요.</EmptyState>}
     {Boolean(friends?.length) && <nav aria-label="채팅방">{friends?.map(friend => {
@@ -128,9 +128,9 @@ export function InboxList({ friends, error, retry, room, demo = false, onDemoSel
   </aside>
 }
 
-export function InboxPlaceholder({ hasConversations }: { hasConversations: boolean }) {
-  return <div className="inbox-placeholder">{hasConversations && <>
+export function InboxPlaceholder() {
+  return <div className="inbox-placeholder">
     <MessageCircle size={30} aria-hidden="true"/>
     <p>대화 목록에서 친구를 선택해 주세요.</p>
-  </>}</div>
+  </div>
 }

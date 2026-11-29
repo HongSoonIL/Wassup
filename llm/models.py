@@ -8,6 +8,7 @@ class ProviderCall(models.Model):
         PROACTIVE = 'proactive', '선제 메시지'
         MEMORY = 'memory', '기억 추출'
         WEEKLY = 'weekly', '주간 계획'
+        DAY_DRAFT = 'day_draft', '일과·일기 제안'
         USER_PHOTO = 'user_photo', '사용자 사진 해석'
         IMAGE = 'image', '이미지 생성'
 

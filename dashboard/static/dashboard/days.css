@@ -1,0 +1,77 @@
+.studio-days .day-picker,
+.studio-days .day-card { max-width: none; padding: clamp(15px, 3vw, 22px); }
+.studio-days .day-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 210px)) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 12px;
+}
+.pub .studio-days form label:not(.pub-toolbar label) { display: grid; font-size: 13px; font-weight: 700; gap: 5px; margin: 0; }
+.studio-days input,
+.studio-days select,
+.studio-days textarea { box-sizing: border-box; width: 100%; min-width: 0; font-size: 16px; }
+.studio-days input,
+.studio-days select,
+.studio-days button,
+.studio-days nav a,
+.studio-days summary,
+.studio-days [data-day-reload] { min-height: 44px; }
+.studio-days button { justify-content: center; cursor: pointer; }
+.studio-days button[hidden] { display: none; }
+.studio-days :focus-visible { outline: 2px solid #547029; outline-offset: 3px; }
+.studio-days a { color: #365322; text-decoration: underline; text-underline-offset: 3px; }
+.studio-days .day-heading,
+.studio-days .day-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.studio-days .day-heading { margin: 20px 0 10px; }
+.studio-days .day-heading h2 span,
+.studio-days .day-heading time { font-size: inherit; font-weight: 550; }
+.studio-days .day-heading nav { display: flex; gap: 14px; }
+.studio-days .day-heading nav a,
+.studio-days [data-day-reload]:not([hidden]) { display: inline-flex; align-items: center; font-size: 14px; }
+.studio-days .day-board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 16px; }
+.studio-days .day-review { display: grid; gap: 16px; min-width: 0; }
+.studio-days .day-review-link { display: none; }
+.studio-days .day-card-heading { margin-bottom: 12px; }
+.studio-days h3 { margin-top: 18px; font-size: 15px; font-weight: 750; }
+.studio-days .day-help { margin: 4px 0 12px; color: #516552; font-size: 13px; line-height: 1.55; }
+.studio-days textarea { margin-top: 5px; resize: vertical; line-height: 1.55; }
+.studio-days .day-slot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.7fr) minmax(0, 1.2fr) auto;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px 10px 10px;
+  border: 1px solid #d8dfd4;
+  border-radius: 10px;
+  background: #f7f8f3;
+}
+.studio-days .day-slot legend { padding-inline: 4px; font-size: 13px; font-weight: 750; }
+.studio-days .day-slot input,
+.studio-days .day-slot select { padding-inline: 8px; }
+.studio-days .day-save,
+.studio-days .day-suggest,
+.studio-days .day-approve { margin-top: 14px; padding-top: 14px; border-top: 1px solid #dae0d5; }
+.studio-days .day-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.studio-days .day-suggest p { margin: 0; }
+.studio-days .day-notice { margin: 12px 0; padding: 10px 14px; border-radius: 8px; background: #e9efdf; font-size: 14px; line-height: 1.55; }
+.studio-days .day-notice[role='alert'] { background: #faeee8; }
+.studio-days .day-diary-copy { margin: 4px 0 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.studio-days .day-timeline { margin: 6px 0 0; padding: 0; list-style: none; }
+.studio-days .day-timeline li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding-block: 9px; border-top: 1px solid #dae0d5; }
+.studio-days .day-timeline-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.studio-days .day-timeline strong { display: block; color: #263027; overflow-wrap: anywhere; }
+.studio-days summary { padding-block: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.studio-days .day-restore { margin-top: 8px; }
+@media (max-width: 860px) {
+  .studio-days .day-board { grid-template-columns: minmax(0, 1fr); }
+  .studio-days .day-review-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+}
+@media (max-width: 560px) {
+  .studio-days .day-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-days .day-picker button { grid-column: 1 / -1; }
+  .studio-days .day-slot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-days .day-slot button { grid-column: 2; justify-self: end; }
+}

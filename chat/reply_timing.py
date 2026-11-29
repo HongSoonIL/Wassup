@@ -6,8 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from django.utils import timezone
-
+from world.clock import KST, REPLY_SCHEDULE_DAYS
 from world.models import RoutineTemplate, State
 
 
@@ -43,19 +42,26 @@ def plan_reply(
     received_at: datetime,
     routines: Iterable[RoutineTemplate],
     *,
+    dated_slots=None,
     persona=None,
     continuing=False,
     phone_open=False,
     rng=random,
 ) -> ReplyTiming:
-    now = timezone.localtime(received_at, timezone.get_default_timezone())
+    now = received_at.astimezone(KST)
     rows = tuple(routines)
+    slots_for_day = {} if dated_slots is None else dated_slots
+
+    def slots(day):
+        if day in slots_for_day:
+            return slots_for_day[day]
+        return (row for row in rows if row.weekday == day.weekday())
+
     current = next(
         (
             r
-            for r in sorted(rows, key=lambda r: r.start_time, reverse=True)
-            if r.weekday == now.weekday()
-            and r.start_time <= now.time()
+            for r in sorted(slots(now.date()), key=lambda r: r.start_time, reverse=True)
+            if r.start_time <= now.time()
             and (r.end_time == time.min or now.time() < r.end_time)
         ),
         None,
@@ -87,10 +93,10 @@ def plan_reply(
     delay = timedelta(seconds=max(2, round(rng.randint(*delay_range) * speed)))
 
     blocked = []
-    for offset in range(8):
+    for offset in range(REPLY_SCHEDULE_DAYS):
         day = now.date() + timedelta(days=offset)
-        for row in rows:
-            if row.weekday != day.weekday() or row.state not in (State.FOCUS, State.SLEEP):
+        for row in slots(day):
+            if row.state not in (State.FOCUS, State.SLEEP):
                 continue
             end_day = day + timedelta(days=1) if row.end_time == time.min else day
             start = datetime.combine(day, row.start_time, tzinfo=now.tzinfo)

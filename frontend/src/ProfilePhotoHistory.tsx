@@ -54,13 +54,13 @@ export default function ProfilePhotoHistory({ name, photos, url }: { name: strin
 
   return <>
     <button ref={trigger} type="button" className="profile-photo-history" aria-haspopup="dialog"
-      aria-label={`${name} 프사 보기, ${summary.length}장`} onClick={() => {
+      aria-label={`${name} 프로필 사진 보기, ${summary.length}장`} onClick={() => {
         setIndex(currentIndex(gallery))
         if (!privatePhotos) void loadPhotos()
       }}>
-      {past > 0 && <span className="profile-photo-count" aria-hidden="true">지난 프사 {past}</span>}
+      {past > 0 && <span className="profile-photo-count" aria-hidden="true">지난 사진 {past}장</span>}
     </button>
-    <dialog ref={dialog} className="ws-viewer profile-photo-viewer" aria-label={`${name}의 프사`}
+    <dialog ref={dialog} className="ws-viewer profile-photo-viewer" aria-label={`${name}의 프로필 사진`}
       aria-describedby={photo ? caption : undefined}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); setIndex(null) }}
       onClick={event => { if (event.target === dialog.current) setIndex(null) }}
@@ -69,25 +69,25 @@ export default function ProfilePhotoHistory({ name, photos, url }: { name: strin
         if (event.key === 'ArrowRight') move(1)
       }}>
       {index !== null && <>
-        <button type="button" className="ws-viewer-close" aria-label="프사 닫기" autoFocus onClick={() => setIndex(null)}><X size={22}/></button>
+        <button type="button" className="ws-viewer-close" aria-label="사진 닫기" autoFocus onClick={() => setIndex(null)}><X size={22}/></button>
         {loading && <p className="profile-photo-caption" role="status">사진 불러오는 중…</p>}
         {error && <p className="profile-photo-caption" role="alert">사진을 불러올 수 없어요.
           <button type="button" onClick={() => void loadPhotos()}>다시 시도</button></p>}
-        {!loading && !error && !photo && <p className="profile-photo-caption">등록된 프사가 없어요.</p>}
+        {!loading && !error && !photo && <p className="profile-photo-caption" role="status">등록된 프로필 사진이 없어요.</p>}
       </>}
       {photo && index !== null && <>
         {failed.includes(photo.id)
           ? <div className="ws-photo-error"><ImageOff aria-hidden="true"/><p>사진을 불러올 수 없어요.</p></div>
-          : <img key={photo.id} className="ws-viewer-image" src={photo.url} alt={`${name}의 ${photo.current ? '현재' : '지난'} 프사`}
+          : <img key={photo.id} className="ws-viewer-image" src={photo.url} alt={`${name}의 ${photo.current ? '현재' : '지난'} 프로필 사진`}
               onError={() => setFailed(ids => [...ids, photo.id])}/>}
-        <button type="button" className="profile-photo-step prev" aria-label="더 최근 프사" disabled={index === 0}
+        <button type="button" className="profile-photo-step prev" aria-label="더 최근 사진" disabled={index === 0}
           onClick={() => move(-1)}><ChevronLeft size={26}/></button>
-        <button type="button" className="profile-photo-step next" aria-label="더 지난 프사" disabled={index === gallery.length - 1}
+        <button type="button" className="profile-photo-step next" aria-label="더 이전 사진" disabled={index === gallery.length - 1}
           onClick={() => move(1)}><ChevronRight size={26}/></button>
         <p id={caption} className="profile-photo-caption" aria-live="polite">
-          <strong>{photo.current ? '현재 프사' : photo.set_at
-            ? <><time dateTime={photo.set_at}>{changedOn.format(new Date(photo.set_at))}</time> 프사</>
-            : '지난 프사'}</strong>
+          <strong>{photo.current ? '현재 프로필 사진' : photo.set_at
+            ? <><time dateTime={photo.set_at}>{changedOn.format(new Date(photo.set_at))}</time>에 설정</>
+            : '지난 프로필 사진'}</strong>
           <span>{index + 1} / {gallery.length}</span>
           {photo.ai_generated && <small>AI 생성 사진</small>}
         </p>

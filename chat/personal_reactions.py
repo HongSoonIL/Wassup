@@ -16,6 +16,7 @@ from chat.models import Friendship, Message, PersonalPostReaction, ProactiveClai
 from chat.replies import ACTIVE
 from chat.serialization import message_json
 from llm import proactive as provider, user_photos
+from world.clock import active_slot_value
 from world.models import State
 
 
@@ -41,11 +42,11 @@ def _due_posts(now):
 
 
 def _rooms(user_id, now):
-    slot = proactive._slots(now).filter(character_id=OuterRef('character_id'))
+    character = OuterRef('character_id')
     pending = ReplyPlan.objects.filter(room_id=OuterRef('pk'), status__in=ACTIVE)
     return (Friendship.objects.filter(~Exists(pending), user_id=user_id, proactive_enabled=True).exclude(support_until__gt=now)
-            .annotate(slot_id=Subquery(slot.values('pk')[:1]))
-            .alias(slot_state=Subquery(slot.values('state')[:1])).filter(slot_state=State.FREE))
+            .annotate(slot_id=active_slot_value(now, 'pk', character))
+            .alias(slot_state=active_slot_value(now, 'state', character)).filter(slot_state=State.FREE))
 
 
 def _candidates(day, now):

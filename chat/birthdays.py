@@ -13,6 +13,7 @@ from django.db.models.functions import Greatest
 from accounts.birthdays import announces_birthday, celebrates, directed_birthday_wish, observed_days
 from accounts.models import User
 from llm.proactive import birthday_greeting
+from world.clock import active_slot_value
 from world.models import State
 from .live import publish_room_events
 from .models import BirthdayGreeting, Friendship, Message, ProactiveDelivery, ReplyPlan
@@ -31,7 +32,7 @@ def eligible(day, now, *, own_claim=None):
     for month, date in observed_days(day):
         birthdays |= Q(user__birthday_month=month, user__birthday_day=date)
     annual = BirthdayGreeting.objects.filter(user_id=OuterRef('user_id'), character_id=OuterRef('character_id'))
-    slot = proactive._slots(now).filter(character_id=OuterRef('character_id'))
+    slot_state = active_slot_value(now, 'state', OuterRef('character_id'))
     recent = blocked(OuterRef('user_id'), now)
     if own_claim is not None:
         recent = recent.exclude(pk=own_claim)
@@ -42,7 +43,7 @@ def eligible(day, now, *, own_claim=None):
     return (Friendship.objects.filter(
         birthdays, ~Exists(recent), ~Exists(annual.filter(year=day.year, sent_at__isnull=False)),
         ~Exists(pending), ~Exists(talking), user__birthday_shared=True, proactive_enabled=True,
-    ).exclude(support_until__gt=now).alias(slot_state=Subquery(slot.values('state')[:1]), last_contact=Greatest(
+    ).exclude(support_until__gt=now).alias(slot_state=slot_state, last_contact=Greatest(
         Subquery(ordinary.values('sent_at')[:1]), Subquery(last_birthday.values('sent_at')[:1]),
     )).filter(slot_state=State.FREE).order_by(F('last_contact').asc(nulls_first=True), 'pk'))
 

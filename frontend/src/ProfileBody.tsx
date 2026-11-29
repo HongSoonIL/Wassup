@@ -1,4 +1,4 @@
-import { ReplyToPost, SectionTitle } from './PageParts'
+import { EmptyState, ReplyToPost, SectionTitle } from './PageParts'
 import { useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { ArrowUpRight, ChevronDown, Images, MessageCircle, Settings2 } from 'lucide-react'
@@ -51,7 +51,7 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
 
   return <section className="profile-records" aria-label="일상 기록">
     <div className="profile-section-title"><Images size={20} aria-hidden="true"/><SectionTitle>일상 기록</SectionTitle></div>
-    {!posts.length && <p className="profile-empty">아직 올라온 소식이 없어요.</p>}
+    {!posts.length && <EmptyState>아직 올라온 소식이 없어요.</EmptyState>}
     <div className="profile-album-grid">{posts.map(post => (
       <article className="profile-post" key={post.id}>
         <PostPhoto src={post.photo.url} alt={post.photo.alt} className="profile-post-photo"/>
@@ -72,7 +72,7 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
     ))}</div>
     {error && <p className="profile-error" role="alert">{error}</p>}
     {cursor && <button type="button" className="profile-more" disabled={busy} onClick={() => void loadOlder()}>
-      {busy ? '불러오는 중…' : '이전 소식 더 보기'}<ChevronDown size={16}/>
+      {busy ? '이전 소식을 불러오는 중…' : error ? '다시 시도' : '이전 소식 더 보기'}<ChevronDown size={16} aria-hidden="true"/>
     </button>}
   </section>
 }

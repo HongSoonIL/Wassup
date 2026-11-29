@@ -1,11 +1,13 @@
 from django.urls import path
 
 from . import views
+from .day_views import days_page
 from .readiness import monitor, readiness_page
 from .rules_views import rules_api, rules_page
 
 urlpatterns = [
-    path('studio/', views.studio_page),
+    path('studio/', views.studio_page, name='studio'),
+    path('studio/days/', days_page, name='studio-days'),
     path('studio/rules/', rules_page, name='studio-rules'),
     path('feed/', views.feed_page, name='feed'),
     path('api/ops/weeks/generate/', views.generate),

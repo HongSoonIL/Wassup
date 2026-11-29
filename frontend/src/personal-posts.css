@@ -3,10 +3,10 @@
 .personal-composer > label { font-size: var(--ws-body); font-weight: 650; }
 .personal-composer textarea { width: 100%; min-height: 58px; max-height: 30dvh; resize: vertical; font: inherit; line-height: 1.55; color: var(--ws-ink); }
 .personal-composer textarea::placeholder { color: #6a7562; }
-.personal-controls { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ws-line); padding-top: 8px; }
+.personal-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--ws-line); padding-top: 8px; }
 .personal-controls .photo-picker { margin-left: -7px; }
 .personal-controls .people-primary { margin-left: auto; }
-.post-disclosure { display: flex; align-items: flex-start; gap: 6px; color: var(--ws-muted); font-size: 12px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.post-disclosure { display: flex; align-items: flex-start; gap: 6px; color: var(--ws-muted); font-size: var(--ws-meta); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
 .post-disclosure svg { flex: none; margin-top: 2px; }
 .post-success { color: var(--ws-muted); font-size: var(--ws-meta); }
 .personal-avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 35%; background: #ecf2dd; color: #465737; }

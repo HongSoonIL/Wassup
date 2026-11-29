@@ -38,6 +38,26 @@ def chat_participation(today, days):
     return {'days': days, **counts, 'percent': percent}
 
 
+def weekly_chat_accounts(now):
+    """Count accounts with a retained user message on at least three of seven Seoul dates."""
+    today = now.astimezone(KST).date()
+    start = datetime.combine(today - timedelta(days=6), time.min, tzinfo=KST)
+    return (
+        Message.objects.filter(
+            sender=Message.Sender.USER,
+            kind__in=(Message.Kind.TEXT, Message.Kind.PHOTO),
+            created_at__range=(start, now),
+            room__user__is_staff=False,
+            room__user__is_superuser=False,
+        )
+        .values('room__user_id')
+        .annotate(chat_days=Count(TruncDate('created_at', tzinfo=KST), distinct=True))
+        .filter(chat_days__gte=3)
+        .order_by()
+        .count()
+    )
+
+
 def model_usage(now):
     today_start = datetime.combine(now.astimezone(KST).date(), time.min, tzinfo=KST)
     observed = ProviderCall.objects.filter(started_at__lte=now)
@@ -110,6 +130,7 @@ def readiness_totals(now):
         ).count(),
         'delivered': delivered,
         'activation': activation,
+        'weekly_chat_accounts': weekly_chat_accounts(now),
         'participation': [chat_participation(now.astimezone(KST).date(), days) for days in (1, 7)],
         'model_usage': model_usage(now),
     }

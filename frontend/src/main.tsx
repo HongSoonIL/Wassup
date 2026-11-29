@@ -1,4 +1,4 @@
-import { PageTitle } from './PageParts'
+import { PageTitle, RetryNotice } from './PageParts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, ChevronLeft, ImageOff, Info, X } from 'lucide-react'
@@ -92,7 +92,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
     if (animate && !covered && !document.hidden) fresh.current.push(...ids)
   }, [])
   const { friends, updatePreview, updateUnread } = inbox
-  const { messages, ready, more, activity, typing, loadError, send, loadOlder } = useChatRoom(room, demo, onArrival, updatePreview)
+  const { messages, ready, more, activity, typing, loadError, retry, send, loadOlder } = useChatRoom(room, demo, onArrival, updatePreview)
   const friend = friends?.find(item => item.room_id === room)
   const character = friend?.character
   const characterId = character?.id
@@ -305,9 +305,12 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
         </button>
         <button className="icon-button info" aria-label="친구 정보" aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}><Info size={21}/></button>
       </header>
-      {loadError && <p className="notice" role="status">{loadError}</p>}
+      {loadError && <RetryNotice className="chat-load-error" onRetry={() => {
+        scroll.current?.focus({ preventScroll: true })
+        retry()
+      }}>{loadError}</RetryNotice>}
       <ChatBreak account={root.dataset.breakReminder}/>
-      <div className="thread" ref={scroll} onScroll={e => {
+      <div className="thread" role="region" aria-label="대화 내용" tabIndex={0} ref={scroll} onScroll={e => {
         if (overlayOpen() || !e.currentTarget.clientHeight) return
         pin.current = atBottom(e.currentTarget)
         if (pin.current) setNewBelow(false)
@@ -315,7 +318,9 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
         <div className="thread-inner">
           {more && <button className="older" onClick={older} disabled={paging}>{paging ? '불러오는 중…' : '이전 대화 보기'}</button>}
           {pageError && <p role="alert" className="notice">{pageError}</p>}
-          {!messages.length && <p className="empty">{ready ? name + '에게 첫 메시지를 보내 보세요.' : '대화 불러오는 중…'}</p>}
+          {(!messages.length && (!loadError || ready)) && <p className="empty" role="status">
+            {ready ? '첫 메시지를 보내 보세요.' : '대화를 불러오는 중…'}
+          </p>}
           {messages.map((m, i) => {
             const prev = messages[i-1]
             const newDay = !prev || day(prev) !== day(m)
@@ -345,12 +350,15 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
             </div>
           })}
           {typing && <div className="typing" role="status">
-            <span className="typing-dots" aria-hidden="true"><i/><i/><i/></span><span>{name} 입력 중</span>
+            <span className="typing-dots" aria-hidden="true"><i/><i/><i/></span><span>{name} 답장 입력 중</span>
           </div>}
         </div>
       </div>
       {newBelow && <div className="new-below"><button onClick={() => {
-        if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+        if (scroll.current) {
+          scroll.current.focus({ preventScroll: true })
+          scroll.current.scrollTop = scroll.current.scrollHeight
+        }
         pin.current = true
         setNewBelow(false)
       }}><ArrowDown size={15}/>새 메시지 보기</button></div>}
@@ -363,13 +371,21 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
         <PhotoPreview draft={photoDraft} busy={busy}
           note={demo ? '미리보기에서는 사진을 이 화면에서만 볼 수 있어요.' : '답장을 위해 이 사진을 AI 모델에 보낼 수 있어요.'}/>
         {sendError && <p role="alert" className="notice">{sendError}</p>}
-        <form className="composer" onSubmit={e => { e.preventDefault(); void submit() }}>
+        <p className={busy ? 'chat-send-status' : 'ws-sr'} role="status">{busy && '메시지를 보내는 중…'}</p>
+        <form className="composer" onSubmit={e => {
+          e.preventDefault()
+          const submitter = (e.nativeEvent as SubmitEvent).submitter
+          if (submitter === document.activeElement && submitter?.matches(':focus-visible')) {
+            composerInput.current?.focus({ preventScroll: true })
+          }
+          void submit()
+        }}>
           <PhotoPicker draft={photoDraft} disabled={busy || !ready} compact onSelect={() => setSendError('')}/>
           <textarea ref={composerInput} aria-label="메시지" rows={1} maxLength={1000} placeholder={photoDraft.selection ? '사진에 덧붙일 말 (선택)' : '메시지 보내기'} value={draft}
             onChange={e => { setDraft(e.target.value); setSendError('') }} onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); void submit() }
             }}/>
-          <button className="send" aria-label={sendError ? '다시 전송' : '전송'} disabled={(!draft.trim() && !photoDraft.selection) || !!photoDraft.error || busy || !ready || quote?.status === 'unavailable'}><ArrowUp size={22}/></button>
+          <button className="send" aria-label={sendError ? '메시지 다시 보내기' : '메시지 보내기'} disabled={(!draft.trim() && !photoDraft.selection) || !!photoDraft.error || busy || !ready || quote?.status === 'unavailable'}><ArrowUp size={22}/></button>
         </form>
       </footer>
     </section>
@@ -383,7 +399,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
             <FriendMemory room={room} name={name}/>
           </>}
         </ProfileBody> : profileError
-          ? <p className="profile-load" role="alert">{profileError} <button onClick={() => setProfileAttempt(n => n + 1)}>다시 시도</button></p>
+          ? <RetryNotice className="profile-load" onRetry={() => setProfileAttempt(n => n + 1)}>{profileError}</RetryNotice>
           : <p className="profile-load" role="status">프로필을 불러오는 중…</p>}
       </>}
     </dialog>
@@ -414,7 +430,10 @@ function Messaging({ room }: { room?: number }) {
   const unreadCount = inbox.friends?.reduce((total, friend) => total + friend.unread_count, 0) ?? 0
   return <div className={room === undefined ? 'people user-layout inbox-page' : 'messaging' + (demo ? '' : ' user-layout user-layout--viewport')}>
     {!demo && <UserNav page="messages" unreadCount={unreadCount}/>}
-    {room === undefined ? <main className="inbox-main"><PageTitle>메시지</PageTitle><div className="shell"><InboxList {...inbox}/><InboxPlaceholder hasConversations={Boolean(inbox.friends?.length)}/></div></main>
+    {room === undefined ? <main className="inbox-main"><PageTitle>메시지</PageTitle><div className="shell">
+      <InboxList {...inbox}/>
+      {!!inbox.friends?.length && <InboxPlaceholder/>}
+    </div></main>
       : <Chat room={room} inbox={inbox}/>}
   </div>
 }

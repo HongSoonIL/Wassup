@@ -1,17 +1,15 @@
 """Generate one optional follow-up about a room's authorized past schedule."""
 
-import json
 import re
 from datetime import date
-from http.client import HTTPException
 from typing import TypedDict
 from unicodedata import category
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from django.conf import settings
 
 from config.llm import model_options
-from llm.transport import observe_provider_call
+from llm.structured import StructuredOutputError as FollowupError, request_object
 
 
 class Turn(TypedDict):
@@ -26,10 +24,6 @@ class FollowupContext(TypedDict):
     schedule: str
     event_date: str
     recent: list[Turn]
-
-
-class FollowupError(RuntimeError):
-    """The provider could not make a decision. Callers can retry transport failures."""
 
 
 INSTRUCTIONS = """너는 name에 적힌 인물이다. 상대가 전에 알려 준 일정(schedule)이 지난 뒤, 그 일로 먼저 톡을 보낼지 정한다.
@@ -48,8 +42,6 @@ SCHEMA = {
     'additionalProperties': False,
 }
 MAX_MESSAGE_LENGTH = 80
-MAX_RESPONSE_BYTES = 64 * 1024
-REQUEST_TIMEOUT = 12
 MARKUP = re.compile(r'[*_`<>]|^\s*(?:#|[-+]|\d+[.)])\s|\[[^]]+\]\(|https?://')
 SERVICE_LANGUAGE = re.compile(
     r'(?:인공\s*지능|챗봇|AI\s*(?:친구|비서|라서|야|예요)|도와\s*(?:드릴|줄)|도움이\s*필요|'
@@ -91,56 +83,9 @@ def _fake_followup(context: FollowupContext) -> str | None:
     return f'그러고 보니 {schedule} 어땠어?'
 
 
-def _response_object(data):
-    if not isinstance(data, dict) or data.get('status') != 'completed':
-        raise FollowupError('Incomplete follow-up response.')
-    output = data.get('output')
-    if not isinstance(output, list) or not all(isinstance(item, dict) for item in output):
-        raise FollowupError('Invalid follow-up output.')
-    messages = [item for item in output if item.get('type') != 'reasoning']
-    if len(messages) != 1 or messages[0].get('type') != 'message' or messages[0].get('role') != 'assistant':
-        raise FollowupError('Missing assistant follow-up message.')
-    content = messages[0].get('content')
-    if messages[0].get('status') != 'completed' or not isinstance(content, list) or len(content) != 1:
-        raise FollowupError('Incomplete assistant follow-up message.')
-    part = content[0]
-    if isinstance(part, dict) and part.get('type') == 'refusal':
-        return None
-    if not isinstance(part, dict) or part.get('type') != 'output_text' or not isinstance(part.get('text'), str):
-        raise FollowupError('Missing follow-up output text.')
-    result = json.loads(part['text'])
-    if not isinstance(result, dict):
-        raise FollowupError('Invalid follow-up fields.')
-    return result
-
-
 def _request(context, instructions, schema, name):
-    options = model_options('chat')
-    if settings.LLM_BACKEND != 'openai' or not settings.LLM_API_KEY or not options['model']:
-        raise FollowupError('Invalid follow-up backend configuration.')
-    payload = {
-        **options,
-        'store': False,
-        'max_output_tokens': 700,
-        'instructions': instructions,
-        'input': json.dumps(context, ensure_ascii=False),
-        'text': {'format': {'type': 'json_schema', 'name': name, 'strict': True, 'schema': schema}},
-    }
-    request = Request(
-        'https://api.openai.com/v1/responses', data=json.dumps(payload).encode(),
-        headers={'Authorization': 'Bearer ' + settings.LLM_API_KEY, 'Content-Type': 'application/json'},
-    )
-    try:
-        with observe_provider_call('proactive', options['model']) as observe:
-            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise FollowupError('Oversized follow-up response.')
-            result = json.loads(raw)
-            observe(result)
-        return _response_object(result)
-    except (OSError, HTTPException, ValueError, RecursionError) as error:
-        raise FollowupError('Could not read follow-up response.') from error
+    return request_object(context, instructions, schema, name, options=model_options('chat'),
+                          purpose='proactive', max_tokens=700, opener=urlopen)
 
 
 def generate_followup(context: FollowupContext) -> str | None:

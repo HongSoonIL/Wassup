@@ -1,0 +1,13 @@
+<h3>일기</h3>
+{% if snapshot.diary %}<p class="day-diary-copy">{{ snapshot.diary }}</p>{% else %}<p class="day-help">작성한 일기가 없어요.</p>{% endif %}
+<h3>일과</h3>
+{% if snapshot.slots %}
+<ol class="day-timeline">
+    {% for slot in snapshot.slots %}
+    <li>
+        <span class="day-timeline-time">{{ slot.start }}–{{ slot.end }}</span>
+        <span><strong>{{ slot.activity }}</strong><small>{{ slot.state_label }}</small></span>
+    </li>
+    {% endfor %}
+</ol>
+{% else %}<p class="day-help">등록된 일과가 없어요.</p>{% endif %}

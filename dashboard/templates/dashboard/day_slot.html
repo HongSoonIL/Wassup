@@ -1,0 +1,19 @@
+<fieldset class="day-slot">
+    <legend>일과 {{ index|add:1 }}</legend>
+    <label>시작 시각
+        <input name="slot_start" value="{{ slot.start }}" placeholder="09:00" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" aria-describedby="day-time-help">
+    </label>
+    <label>종료 시각
+        <input name="slot_end" value="{{ slot.end }}" placeholder="10:30" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" aria-describedby="day-time-help">
+    </label>
+    <label>활동
+        <input name="slot_activity" value="{{ slot.activity }}" maxlength="{{ activity_limit }}">
+    </label>
+    <label>상태
+        <select name="slot_state">
+            <option value="">선택</option>
+            {% for value, label in states %}<option value="{{ value }}"{% if value == slot.state %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if not conflict %}<button type="submit" name="remove_slot" value="{{ index }}" formnovalidate aria-label="일과 {{ index|add:1 }} 삭제">삭제</button>{% endif %}
+</fieldset>

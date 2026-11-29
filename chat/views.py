@@ -26,7 +26,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from accounts.private_photos import normalize_photo, private_photo_response
 from .models import Friendship, Message, ReplyBubble, ReplyPlan
-from world.clock import active_routines, routine_at, world_now
+from world.clock import active_slot_value, routine_at, world_now
 from world.publication import published_posts
 from world.models import Character, FeedPost
 from .quota import DailyLimitReached
@@ -130,13 +130,13 @@ def friend_list(request):
     last_message_id = Subquery(
         Message.objects.filter(room=OuterRef('pk')).order_by('-id').values('id')[:1]
     )
-    active_slot = active_routines(world_now()).filter(character_id=OuterRef('character_id'))
+    active_slot = active_slot_value(world_now(), 'activity', OuterRef('character_id'))
     rooms = list(
         Friendship.objects.filter(user=request.user)
         .select_related('character')
         .annotate(
             last_message_id=last_message_id,
-            current_activity=Subquery(active_slot.values('activity')[:1]),
+            current_activity=active_slot,
             unread_count=Count(
                 'messages',
                 filter=Q(messages__sender=Message.Sender.CHARACTER, messages__read_at__isnull=True),

@@ -22,7 +22,12 @@
 .ws-identity-copy { display: grid; gap: 2px; min-width: 0; }
 .ws-identity-copy > strong { color: var(--ws-ink); line-height: 1.25; font-weight: 600; }
 .ws-identity-detail { color: var(--ws-muted); font-size: var(--ws-meta); line-height: 1.4; }
-button.ws-post-photo { display: block; padding: 0; overflow: hidden; border: 0; background: #e9ece5; cursor: zoom-in; }
+button.ws-post-photo { position: relative; display: block; padding: 0; overflow: hidden; border: 0; background: #e9ece5; cursor: zoom-in; }
+button.ws-post-photo:focus-visible { outline: 2px solid transparent; outline-offset: -4px; }
+button.ws-post-photo:focus-visible::after {
+  position: absolute; inset: 4px; z-index: 1; border: 2px solid #fff;
+  border-radius: inherit; box-shadow: 0 0 0 2px var(--ws-ink); pointer-events: none; content: "";
+}
 .ws-post-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ws-photo-retry { display: grid; place-items: center; width: 100%; height: 100%; color: var(--ws-muted); cursor: pointer; }
 .ws-photo-error { text-align: center; }
@@ -51,9 +56,9 @@ html:has(dialog.ws-viewer[open]) { overflow: hidden; }
 .ws-post-like { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ws-like-button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px;
-  background: transparent; border: 0; color: var(--ws-ink); font: inherit; font-size: 13px; font-weight: 700;
+  background: transparent; border: 0; color: var(--ws-ink); font: inherit; font-size: var(--ws-control); font-weight: 650;
 }
 .ws-like-button[aria-pressed="true"] { color: #a63953; }
-.ws-like-button:disabled { opacity: .65; }
+.ws-like-button[aria-disabled="true"] { opacity: .65; cursor: default; }
 .ws-like-error { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #912f22; font-size: 12px; }
 .ws-like-error button { min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-decoration: underline; }

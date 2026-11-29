@@ -1,0 +1,13 @@
+{% url 'studio' as studio_url %}
+<header class="studio-header">
+    <a href="/" aria-label="wassup 홈">wassup<span>.</span></a>
+    <nav aria-label="스튜디오 메뉴">
+        {% if perms.world.publish_week %}
+        <a href="{{ week_url|default:studio_url }}">주간 발행</a>
+        <a href="{% url 'studio-days' %}"{% if current == 'days' %} aria-current="page"{% endif %}>캐릭터 일상</a>
+        <a href="{% url 'studio-readiness' %}"{% if current == 'readiness' %} aria-current="page"{% endif %}>운영 현황</a>
+        {% endif %}
+        <a href="{% url 'studio-rules' %}"{% if current == 'rules' %} aria-current="page"{% endif %}>대화 규칙</a>
+        <form method="post" action="/logout/">{% csrf_token %}<button>로그아웃</button></form>
+    </nav>
+</header>

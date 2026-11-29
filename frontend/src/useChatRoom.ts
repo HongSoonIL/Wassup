@@ -13,6 +13,7 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
   const [activity, setActivity] = useState<string | null>(null)
   const [typing, setTyping] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const retry = useRef<() => void>(() => {})
   const known = useRef(new Set(demo ? sampleMessages.map(message => message.id) : []))
   const photosToRefresh = useRef(new Set<number>())
   const newest = useRef(messages.at(-1)?.id ?? 0)
@@ -121,6 +122,7 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       if (syncing) needsSync = true
       else void sync()
     }
+    retry.current = resync
     function resetConnection() {
       connection++
       typingRevision++
@@ -170,6 +172,7 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
     window.addEventListener('online', resync)
     return () => {
       active = false
+      retry.current = () => {}
       clearInterval(timer)
       clearTimeout(typingTimer)
       disconnect()
@@ -223,5 +226,5 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       }, 2600),
     ]
   }
-  return { messages, ready, more, activity, typing, loadError, loadOlder, send }
+  return { messages, ready, more, activity, typing, loadError, retry: () => retry.current(), loadOlder, send }
 }
