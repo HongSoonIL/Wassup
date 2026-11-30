@@ -75,11 +75,21 @@ class StudioDayTests(TestCase):
         self.assertFalse(CharacterDay.objects.exists())
 
     def test_weekly_readiness_and_rules_navigation_is_staff_only(self):
-        self.assertContains(self.client.get(reverse('studio')), f'data-days-url="{self.days}"')
+        week = {'week_start': '2027-04-19'}
+        self.assertContains(self.client.get(reverse('studio', query=week)),
+                            f'href="{reverse("studio-days", query=week)}">캐릭터 일상</a>')
         for name in ('studio-readiness', 'studio-rules'):
-            self.assertContains(self.client.get(reverse(name)), f'href="{self.days}"')
-            self.assertContains(self.client.get(self.days), f'href="{reverse(name)}"')
-        self.assertNotContains(self.client.get(reverse('feed')), 'data-days-url')
+            self.assertContains(self.client.get(reverse(name)), f'href="{self.days}">캐릭터 일상</a>')
+            self.assertContains(self.client.get(self.days), f'href="{reverse(name, query=week)}"')
+        self.assertNotContains(self.client.get(reverse('feed')), '스튜디오 메뉴')
+
+    def test_studio_week_links_open_a_day_and_preserve_historical_weeks(self):
+        for start, shown_day in (('2027-04-19', '2027-04-19'), ('2025-01-06', '2027-04-20')):
+            with self.subTest(start=start):
+                response = self.client.get(self.days, {'week_start': start})
+                self.assertContains(response, f'value="{shown_day}"')
+                self.assertContains(response, f'/studio/?week_start={start}')
+                self.assertContains(response, 'aria-current="page">캐릭터 일상</a>')
 
     def test_draft_is_saved_approved_separately_and_can_be_restored(self):
         record = self.create_draft()

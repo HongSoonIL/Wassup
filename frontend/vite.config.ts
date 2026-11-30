@@ -9,9 +9,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'assets/chat.js',
-        assetFileNames: info => info.names?.some(name => name.endsWith('.css'))
-          ? 'assets/chat.css'
-          : 'assets/[name]-[hash][extname]',
+        assetFileNames: info => {
+          if (info.names.includes('wassup-wordmark.svg')) return 'assets/wassup-wordmark.svg'
+          if (info.names.some(name => name.endsWith('.css'))) return 'assets/chat.css'
+          return 'assets/[name]-[hash][extname]'
+        },
       },
     },
   },

@@ -17,6 +17,7 @@ COPY config/ config/
 COPY dashboard/ dashboard/
 COPY llm/ llm/
 COPY memory/ memory/
+COPY templates/ templates/
 COPY world/ world/
 COPY manage.py ./
 COPY frontend/src/design/assets/ frontend/src/design/assets/

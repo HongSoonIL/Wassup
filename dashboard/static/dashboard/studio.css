@@ -1,22 +1,100 @@
-.pub .studio-header nav { flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
-.pub .studio-header nav a,
-.pub .studio-header nav button,
-.pub .studio-shortcuts a { display: inline-flex; align-items: center; min-height: 44px; }
-.pub .studio-header nav a[aria-current='page'] {
+.pub {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ws-paper, #f6f7f1);
+  color: var(--ws-ink, #263027);
+}
+.pub > main {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 32px) max(16px, 3vw, env(safe-area-inset-right)) 70px max(16px, 3vw, env(safe-area-inset-left));
+}
+.studio-skip {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: #263027;
+  background: #fff;
+  transform: translateY(calc(-100% - 16px));
+}
+.studio-skip:focus { transform: none; }
+.studio-header {
+  border-bottom: 1px solid var(--ws-line, #d8dfd4);
+  background: var(--ws-surface, #fcfcf9);
+}
+.studio-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, 3vw, env(safe-area-inset-right)) 8px max(16px, 3vw, env(safe-area-inset-left));
+}
+.studio-brand {
+  --wordmark-width: 116px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.studio-brand span {
+  color: #455547;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.studio-header nav,
+.studio-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.studio-header nav a,
+.studio-account a,
+.pub .studio-account button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px clamp(7px, 1.1vw, 12px);
+  border: 0;
+  border-radius: 8px;
+  color: #455547;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.studio-header nav a:hover,
+.studio-account a:hover,
+.pub .studio-account button:hover { background: #f1f3e9; }
+.studio-header nav a[aria-current='page'] {
   color: #365322;
+  background: #edf3e2;
   text-decoration: underline;
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
 }
-.pub .studio-shortcuts { flex-wrap: wrap; justify-content: flex-start; gap: 0 14px; }
-.pub .studio-shortcuts a:hover,
-.pub .studio-header nav a:hover { text-decoration: underline; }
-.pub .studio-header :focus-visible,
-.pub .studio-shortcuts :focus-visible {
-  outline: 2px solid #547029;
-  outline-offset: 3px;
+.pub :focus-visible { outline: 2px solid #547029; outline-offset: 3px; }
+
+@media (max-width: 680px) {
+  .studio-header-inner { gap: 4px 10px; }
+  .studio-brand { --wordmark-width: 104px; }
+  .studio-header nav { order: 1; width: 100%; }
+  .studio-account { margin-inline-start: auto; }
 }
-@media (max-width: 640px) {
-  .pub .studio-header { flex-wrap: wrap; gap: 10px; }
-  .pub .studio-header nav { justify-content: flex-start; }
-  .pub-title:has(.studio-shortcuts) { align-items: flex-start; flex-direction: column; gap: 0; }
+@media (max-width: 360px) {
+  .studio-brand { --wordmark-width: 90px; gap: 6px; }
+  .studio-brand span { font-size: 12px; }
+  .studio-account { gap: 2px; }
+  .studio-account a,
+  .pub .studio-account button { padding-inline: 6px; font-size: 12px; }
 }

@@ -5,7 +5,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Count, DateField, Exists, ExpressionWrapper, F, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate
-from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
@@ -17,6 +16,7 @@ from world.models import FeedPost, PublicationWeek
 from world.publication_models import PhotoJob
 
 from .admin import character_admin_links
+from .studio import render_studio
 from .views import operator
 
 
@@ -141,7 +141,7 @@ def readiness_totals(now):
 @login_required(login_url='/login/')
 @operator
 def readiness_page(request):
-    return render(request, 'dashboard/readiness.html', {
+    return render_studio(request, 'dashboard/readiness.html', {
         **readiness_totals(world_now()), 'character_admin_links': character_admin_links(request),
     })
 

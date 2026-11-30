@@ -10,8 +10,7 @@
 </head>
 <body>
     {{ initial_quote|json_script:"initial-quote" }}
-    <div id="root" data-room-id="{{ room_id }}" data-sample-replies="{{ sample_replies|yesno:'true,false' }}"
-         {% if request.user.usage_time_alert %}data-break-reminder="{{ request.user.pk }}"{% endif %}></div>
+    <div id="root" data-room-id="{{ room_id }}" {% include 'chat/runtime_attrs.html' %}></div>
     <noscript>채팅을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
 </body>
 </html>

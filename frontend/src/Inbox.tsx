@@ -1,11 +1,12 @@
 import { EmptyState, RetryNotice, SectionTitle } from './PageParts'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent } from 'react'
 import { ArrowRight, MessageCircle } from 'lucide-react'
 import { getFriends, messagePreview } from './chat'
 import type { Friend, Message } from './chat'
 import { sampleFriend } from './preview'
 import { FriendIdentity } from './SocialMedia'
+import { Wordmark } from './Wordmark'
 
 const timezone = 'Asia/Seoul'
 const day = new Intl.DateTimeFormat('ko-KR', { timeZone: timezone, dateStyle: 'short' })
@@ -82,19 +83,18 @@ export function useInbox(demo: boolean) {
   return { friends, error, retry: () => refresh.current(), updatePreview, updateUnread }
 }
 
-export function InboxList({ friends, error, retry, room, demo = false, onDemoSelect, children }: {
+export function InboxList({ friends, error, retry, room, demo = false, onSelect }: {
   friends: Friend[] | null
   error: string
   retry: () => void
   room?: number
   demo?: boolean
-  onDemoSelect?: () => void
-  children?: ReactNode
+  onSelect: (event: MouseEvent<HTMLAnchorElement>, room: number) => void
 }) {
   const today = day.format(new Date())
-  return <aside className="side" aria-label="대화 목록">
-    {demo && <span className="brand" aria-label="wassup">wassup<span className="brand-dot">.</span></span>}
-    {room !== undefined && <div className="side-heading"><SectionTitle>대화</SectionTitle></div>}
+  return <aside className="side" aria-labelledby="conversation-list-title">
+    {demo && <div className="brand" role="img" aria-label="wassup"><Wordmark/></div>}
+    <div className="side-heading"><SectionTitle id="conversation-list-title">대화</SectionTitle></div>
     {error && <RetryNotice className="inbox-notice" onRetry={retry}>{error}</RetryNotice>}
     {friends === null && !error && <p className="inbox-notice" role="status">대화 목록을 불러오는 중…</p>}
     {friends?.length === 0 && <EmptyState action={<a className="people-secondary" href="/discover/">첫 친구 만나기 <ArrowRight size={16}/></a>}>아직 대화할 친구가 없어요.</EmptyState>}
@@ -105,14 +105,7 @@ export function InboxList({ friends, error, retry, room, demo = false, onDemoSel
       const sent = last && new Date(last.created_at)
       return <a key={friend.room_id} className={'friend-row' + (selected ? ' selected' : '')}
         href={demo ? '#' : `/chat/${friend.room_id}/`} aria-current={selected ? 'page' : undefined}
-        onClick={event => {
-          if (demo) {
-            event.preventDefault()
-            onDemoSelect?.()
-          } else if (selected && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault()
-          }
-        }}>
+        onClick={event => onSelect(event, friend.room_id)}>
         <FriendIdentity person={friend.character} detail={last?.sender === 'user' ? '나 · ' + preview : preview}/>
         <span className="row-meta">
           {sent && <time dateTime={last.created_at}>{(day.format(sent) === today ? clock : date).format(sent)}</time>}
@@ -123,14 +116,15 @@ export function InboxList({ friends, error, retry, room, demo = false, onDemoSel
         </span>
       </a>
     })}</nav>}
-    {children}
     {demo && <small className="preview-note">샘플 대화 미리보기</small>}
   </aside>
 }
 
-export function InboxPlaceholder() {
+export function InboxPlaceholder({ hasFriends }: { hasFriends: boolean }) {
   return <div className="inbox-placeholder">
-    <MessageCircle size={30} aria-hidden="true"/>
-    <p>대화 목록에서 친구를 선택해 주세요.</p>
+    {hasFriends && <>
+      <MessageCircle size={30} aria-hidden="true"/>
+      <p>대화 목록에서 친구를 선택해 주세요.</p>
+    </>}
   </div>
 }

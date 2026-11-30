@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
-import { ArrowUpRight, CalendarDays, Check, ChevronDown, Image as ImageIcon, MessageCircle, RefreshCw, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, Image as ImageIcon, MessageCircle, RefreshCw, X } from 'lucide-react'
 import './publication.css'
 import { returnToLogin } from './chat'
 import type { Friend, PostSummary } from './chat'
@@ -648,33 +648,49 @@ function CandidateCard({
 }
 
 function Studio() {
-  const daysUrl = document.getElementById('root')?.dataset.daysUrl
-  const readinessUrl = document.getElementById('root')?.dataset.readinessUrl
-  const rulesUrl = document.getElementById('root')?.dataset.rulesUrl
-  const [adminLinks] = useState<{ label: string; url: string }[]>(() =>
-    JSON.parse(document.getElementById('studio-admin-links')?.textContent || '[]'))
-  const [date, setDate] = useState(() => document.getElementById('root')?.dataset.weekStart || '')
+  const studioData = document.getElementById('root')?.dataset
+  const date = studioData?.weekStart || ''
+  const [selectedDate, setSelectedDate] = useState(date)
+  const [detailUrl, setDetailUrl] = useState(studioData?.weekDetailUrl || '')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [week, setWeek] = useState<Week | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [pollError, setPollError] = useState('')
+  const selectingWeek = selectedDate !== date
+  const loading = !!detailUrl && !week && !loadError
   const drafts = week?.posts.filter((p) => p.state === 'draft') || []
   const blocked = drafts.filter(
     (p) => p.issues.length > 0 || photoInProgress(p) || p.photo_job.state === 'failed',
   )
-  async function openWeek(retryFailed = false) {
+  useEffect(() => {
+    if (!detailUrl) return
+    let closed = false
+    request<Week>(detailUrl).then(next => {
+      if (!closed) setWeek(next)
+    }).catch(e => {
+      if (!closed) setLoadError(reason(e))
+    })
+    return () => { closed = true }
+  }, [detailUrl, loadAttempt])
+  function reloadWeek() {
+    setLoadError('')
+    setLoadAttempt(attempt => attempt + 1)
+  }
+  async function generateWeek(retryFailed = false) {
     setBusy(true)
-    setEditor(null)
     setError('')
     setPollError('')
-    setWeek(null)
     try {
       const created = await request<{ id: number }>('/api/ops/weeks/generate/', 'POST', {
         week_start: date,
         retry_failed: retryFailed,
       })
-      setWeek(await request<Week>('/api/ops/weeks/' + created.id + '/'))
+      setWeek(null)
+      setDetailUrl('/api/ops/weeks/' + created.id + '/')
+      reloadWeek()
       const url = new URL(window.location.href)
       url.searchParams.set('week_start', date)
       window.history.replaceState(window.history.state, '', url)
@@ -737,113 +753,86 @@ function Studio() {
   }
   return (
     <>
-      <div className="pub-title">
-        <h1>주간 발행</h1>
-        <nav className="pub-by studio-shortcuts" aria-label="스튜디오 바로가기">
-          {daysUrl && <a href={date ? `${daysUrl}?${new URLSearchParams({ date })}` : daysUrl}>캐릭터 일상</a>}
-          {readinessUrl && <a href={readinessUrl}>운영 현황</a>}
-          {rulesUrl && <a href={rulesUrl}>대화 규칙</a>}
-          <a href="/feed/">친구 피드 ↗</a>
-        </nav>
-      </div>
-      {adminLinks.length > 0 && <nav className="pub-admin-links" aria-label="캐릭터 운영">
-        <strong>캐릭터 운영</strong>
-        {adminLinks.map(link => <a key={link.url} href={link.url}>{link.label}</a>)}
-      </nav>}
-      <form
-        className="pub-toolbar"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void openWeek()
-        }}
-      >
+      <form className="pub-toolbar" method="get">
         <label>
-          <CalendarDays size={15} />
           시작일 · 월요일
           <input
             type="date"
+            name="week_start"
             required
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value)
-              setWeek(null)
-              setError('')
-              setPollError('')
-            }}
+            value={selectedDate}
+            onChange={event => setSelectedDate(event.target.value)}
             disabled={busy || editor !== null}
           />
         </label>
-        <button disabled={busy || editor !== null} className="accent">
+        <button type="submit" disabled={busy || editor !== null}>
           주간 계획 열기
         </button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {pollError && <p role="alert">{pollError}</p>}
-      {week?.generation === 'pending' && <p role="status">주간 후보를 준비하고 있어요.</p>}
-      {week?.generation === 'failed' && (
-        <>
-          <p role="alert">{week.detail}</p>
-          <button disabled={busy} onClick={() => void openWeek(true)}>
-            후보 생성 다시 시도
+      {selectingWeek && <p role="status">선택한 날짜의 주간 계획을 열어 주세요.</p>}
+      <div hidden={selectingWeek}>
+        {error && <p role="alert">{error}</p>}
+        {pollError && <p role="alert">{pollError}</p>}
+        {loading && <p role="status">저장된 주간 계획을 불러오는 중이에요.</p>}
+        {loadError && <div className="pub-empty">
+          <p role="alert">{loadError}</p>
+          <button type="button" onClick={reloadWeek}>다시 불러오기</button>
+        </div>}
+        {!detailUrl && <section className="pub-empty" aria-labelledby="pub-missing-week">
+          <h2 id="pub-missing-week">아직 주간 계획이 없어요.</h2>
+          <p>후보를 생성한 뒤 검토하고 승인할 수 있어요.</p>
+          <button type="button" className="accent" disabled={busy} onClick={() => void generateWeek()}>
+            {busy ? '생성 요청 중' : '주간 후보 생성'}
           </button>
-        </>
-      )}
-      {week?.generation === 'ready' && (
-        <>
-          <div className="pub-title pub-sub">
-            <h2>발행 후보 {week.posts.length}</h2>
-            <button
-              disabled={busy || editor !== null || drafts.length === 0 || blocked.length > 0}
-              className="accent"
-              onClick={() => void save('/api/ops/weeks/' + week.id + '/approve/', 'POST', {})}
-            >
-              <Check size={16} />
-              주간 묶음 승인
+        </section>}
+        {week?.generation === 'pending' && <p className="pub-empty" role="status">주간 후보를 준비하고 있어요. 생성이 끝나면 아래에 표시돼요.</p>}
+        {week?.generation === 'failed' && (
+          <div className="pub-empty">
+            <p role="alert">{week.detail || '주간 후보를 생성하지 못했어요.'}</p>
+            <button type="button" className="accent" disabled={busy} onClick={() => void generateWeek(true)}>
+              후보 생성 다시 시도
             </button>
           </div>
-          {week.posts.length === 0 && <p className="pub-empty">이번 주에는 검토할 후보가 없어요.</p>}
-          {blocked.length > 0 && (
-            <p className="pub-review-summary" role="status">
-              후보 {blocked.length}건의 사진 또는 편집 내용을 확인한 뒤 승인할 수 있어요.
-            </p>
-          )}
-          <div className="pub-grid">
-            {week.posts.map((p) => (
-              <CandidateCard
-                key={p.post_id}
-                post={p}
-                week={week}
-                busy={busy || (editor !== null && editor.post.post_id !== p.post_id)}
-                save={save}
-                editor={editor?.post.post_id === p.post_id ? editor : null}
-                onEdit={setEditor}
-              />
-            ))}
-          </div>
-        </>
-      )}
+        )}
+        {week?.generation === 'ready' && (
+          <>
+            <div className="pub-title pub-sub">
+              <h2>발행 후보 {week.posts.length}</h2>
+              <button
+                disabled={busy || editor !== null || drafts.length === 0 || blocked.length > 0}
+                className="accent"
+                onClick={() => void save('/api/ops/weeks/' + week.id + '/approve/', 'POST', {})}
+              >
+                <Check size={16} />
+                주간 묶음 승인
+              </button>
+            </div>
+            {week.posts.length === 0 && <p className="pub-empty">이번 주에는 검토할 후보가 없어요.</p>}
+            {blocked.length > 0 && (
+              <p className="pub-review-summary" role="status">
+                후보 {blocked.length}건의 사진 또는 편집 내용을 확인한 뒤 승인할 수 있어요.
+              </p>
+            )}
+            <div className="pub-grid">
+              {week.posts.map((p) => (
+                <CandidateCard
+                  key={p.post_id}
+                  post={p}
+                  week={week}
+                  busy={busy || (editor !== null && editor.post.post_id !== p.post_id)}
+                  save={save}
+                  editor={editor?.post.post_id === p.post_id ? editor : null}
+                  onEdit={setEditor}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </>
   )
 }
 
 export default function Publication({ studio }: { studio: boolean }) {
-  if (!studio) return <FeedPageLayout/>
-  const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1] || ''
-  return (
-    <div className="pub">
-      <header>
-        <a href="/" aria-label="wassup 홈">
-          wassup<span>.</span>
-        </a>
-        <nav>
-          <a href="/home/">친구 홈</a>
-          <form method="post" action="/logout/">
-            <input type="hidden" name="csrfmiddlewaretoken" value={csrf} />
-            <button>로그아웃</button>
-          </form>
-        </nav>
-      </header>
-      <main><Studio /></main>
-    </div>
-  )
+  return studio ? <Studio/> : <FeedPageLayout/>
 }

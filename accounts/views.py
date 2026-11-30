@@ -17,7 +17,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
-from chat.views import error, json_response, login_required_json
+from chat.views import chat_runtime_context, error, json_response, login_required_json
 
 from .forms import ProfileForm, SignupForm
 from .models import SignupInvite, User, validate_shared_preferences
@@ -85,7 +85,10 @@ def signup(request):
 def friends_page(request, page, character_id=None):
     if character_id is not None:
         get_object_or_404(request.user.friendships.only('pk'), character_id=character_id)
-    return render(request, 'accounts/friends.html', {'page': page, 'character_id': character_id})
+    context = {'page': page, 'character_id': character_id}
+    if page == 'messages':
+        context.update(chat_runtime_context(request.user))
+    return render(request, 'accounts/friends.html', context)
 
 
 def _preference_snapshot(user):

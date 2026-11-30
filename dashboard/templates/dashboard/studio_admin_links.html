@@ -1,0 +1,6 @@
+{% if character_admin_links %}
+<nav class="pub-admin-links" aria-label="캐릭터 운영">
+    <strong>캐릭터 운영</strong>
+    {% for link in character_admin_links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
+</nav>
+{% endif %}

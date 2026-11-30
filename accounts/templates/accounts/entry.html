@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
 </head><body class="entry">
   <main class="entry-shell">
-    <div class="entry-photo"><a class="people-logo" href="/" aria-label="wassup 홈">wassup<span>.</span></a></div>
+    <div class="entry-photo"><a class="people-logo" href="/" aria-label="wassup 홈">{% include 'dashboard/wordmark.html' %}</a></div>
     <section class="entry-panel">
       {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
       {% block panel %}{% endblock %}

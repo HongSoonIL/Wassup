@@ -27,11 +27,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   width: min(1104px, calc(100% - 80px)); margin-inline: auto;
 }
 .d-head-inner { min-height: 72px; display: flex; align-items: center; gap: 52px; }
-.d-head .d-logo {
-  font: oblique 900 41px/.9 "Arial Black", "Helvetica Neue", sans-serif;
-  color: #203528; letter-spacing: -.067em; padding: 0 5px 7px 0;
-}
-.d-logo span { color: #80a854; }
+.d-head .d-logo { color: #203528; padding: 0; min-height: 44px; }
 .d-head nav { display: flex; gap: 7px; }
 .d-head nav button, .d-control, .d-pill, .d-label button, .d-primary, .d-back, .d-circle {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -141,7 +137,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (max-width: 720px) {
   .d-head-inner, .d-controls, .d-content { width: calc(100% - 32px); }
   .d-head-inner { min-height: 57px; gap: 8px; }
-  .d-head .d-logo { font-size: 30px; }
+  .d-head .d-logo { --wordmark-width: 100px; }
   .d-head nav { margin-inline: auto; gap: 1px; }
   .d-head nav button { font-size: 12px; gap: 4px; padding: 6px 8px; }
   .d-head nav svg { width: 15px; }

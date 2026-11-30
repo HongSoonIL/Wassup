@@ -1,0 +1,8 @@
+.ws-wordmark {
+  display: block;
+  width: var(--wordmark-width, 128px);
+  max-width: 100%;
+  height: auto;
+  flex: none;
+  overflow: visible;
+}

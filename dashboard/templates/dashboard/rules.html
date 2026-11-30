@@ -1,59 +1,48 @@
+{% extends 'dashboard/studio_base.html' %}
 {% load static %}
-<!doctype html>
-<html lang="ko">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>대화 규칙 · wassup</title>
-    <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
-    <link rel="stylesheet" href="{% static 'dashboard/studio.css' %}">
-    <link rel="stylesheet" href="{% static 'dashboard/rules.css' %}">
-</head>
-<body class="pub">
-    {% include 'dashboard/studio_header.html' with current='rules' %}
-    <main class="dialogue-rules">
-        <div class="pub-title">
-            <h1>대화 규칙</h1>
+
+{% block studio_assets %}
+<link rel="stylesheet" href="{% static 'dashboard/rules.css' %}">
+{% endblock %}
+{% block studio_class %}dialogue-rules{% endblock %}
+{% block studio_content %}
+<section class="pub-card" aria-labelledby="tone-heading">
+    <h2 id="tone-heading">운영 말투 지침</h2>
+    <p>{{ application_scope }}</p>
+    <p><span class="pub-state">{% if tone_guidance %}운영 지침 사용 중{% else %}기본 규칙 사용 중{% endif %}</span> <small>버전 {{ revision }}</small></p>
+    {% if notice %}<p class="rules-notice" role="status">{{ notice }}</p>{% endif %}
+    {% if problem %}<p class="rules-notice" role="alert">{{ problem }}</p>{% endif %}
+    {% if conflict %}
+    <h3>현재 적용 중인 지침</h3>
+    {% if tone_guidance %}<p class="rules-text">{{ tone_guidance }}</p>{% else %}<p>기본 대화 규칙을 적용하고 있어요.</p>{% endif %}
+    <p>아래 초안과 비교한 뒤 저장해 주세요.</p>
+    {% endif %}
+    {% if can_edit %}
+    <form method="post" action="{{ studio_url }}">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ revision }}">
+        <label for="tone-guidance">{% if conflict %}내 초안{% else %}말투 지침{% endif %}</label>
+        <p id="tone-guidance-help">사용 권한이 있는 편집 문구를 {{ tone_guidance_limit }}자 이내로 작성해 주세요. 어휘, 문장 길이, 대화의 온도를 조정할 수 있어요.</p>
+        <textarea id="tone-guidance" name="tone_guidance" maxlength="{{ tone_guidance_limit }}" rows="6" aria-describedby="tone-guidance-help">{{ draft }}</textarea>
+        <div class="pub-actions">
+            <button type="submit" class="accent" name="action" value="save">지침 저장</button>
+            <button type="submit" name="action" value="reset" formnovalidate>기본값으로 되돌리기</button>
         </div>
-        <section class="pub-card" aria-labelledby="tone-heading">
-            <h2 id="tone-heading">운영 말투 지침</h2>
-            <p>{{ application_scope }}</p>
-            <p><span class="pub-state">{% if tone_guidance %}운영 지침 사용 중{% else %}기본 규칙 사용 중{% endif %}</span> <small>버전 {{ revision }}</small></p>
-            {% if notice %}<p class="rules-notice" role="status">{{ notice }}</p>{% endif %}
-            {% if problem %}<p class="rules-notice" role="alert">{{ problem }}</p>{% endif %}
-            {% if conflict %}
-            <h3>현재 적용 중인 지침</h3>
-            {% if tone_guidance %}<p class="rules-text">{{ tone_guidance }}</p>{% else %}<p>기본 대화 규칙을 적용하고 있어요.</p>{% endif %}
-            <p>아래 초안과 비교한 뒤 저장해 주세요.</p>
-            {% endif %}
-            {% if can_edit %}
-            <form method="post" action="{% url 'studio-rules' %}">
-                {% csrf_token %}
-                <input type="hidden" name="revision" value="{{ revision }}">
-                <label for="tone-guidance">{% if conflict %}내 초안{% else %}말투 지침{% endif %}</label>
-                <p id="tone-guidance-help">사용 권한이 있는 편집 문구를 {{ tone_guidance_limit }}자 이내로 작성해 주세요. 어휘, 문장 길이, 대화의 온도를 조정할 수 있어요.</p>
-                <textarea id="tone-guidance" name="tone_guidance" maxlength="{{ tone_guidance_limit }}" rows="6" aria-describedby="tone-guidance-help">{{ draft }}</textarea>
-                <div class="pub-actions">
-                    <button type="submit" class="accent" name="action" value="save">지침 저장</button>
-                    <button type="submit" name="action" value="reset" formnovalidate>기본값으로 되돌리기</button>
-                </div>
-                <p>기본값으로 되돌리면 운영 말투 지침을 지워요.</p>
-            </form>
-            {% else %}
-            {% if tone_guidance %}<p class="rules-text">{{ tone_guidance }}</p>{% endif %}
-            <p>열람 권한으로 접속했어요.</p>
-            {% endif %}
-        </section>
-        <section class="pub-card" aria-labelledby="fixed-heading">
-            <h2 id="fixed-heading">항상 지키는 규칙</h2>
-            <p>AI 공개, 안전, 캐릭터 정체성, 기억과 사실의 근거는 코드에서 관리해요. 위기 신호가 감지되면 서버가 안전 안내를 바로 보내요.</p>
-            {% for rule in fixed_rules %}
-            <details{% if forloop.first %} open{% endif %}>
-                <summary>{{ rule.title }}</summary>
-                <p class="rules-text">{{ rule.text }}</p>
-            </details>
-            {% endfor %}
-        </section>
-    </main>
-</body>
-</html>
+        <p>기본값으로 되돌리면 운영 말투 지침을 지워요.</p>
+    </form>
+    {% else %}
+    {% if tone_guidance %}<p class="rules-text">{{ tone_guidance }}</p>{% endif %}
+    <p>열람 권한으로 접속했어요.</p>
+    {% endif %}
+</section>
+<section class="pub-card" aria-labelledby="fixed-heading">
+    <h2 id="fixed-heading">항상 지키는 규칙</h2>
+    <p>AI 공개, 안전, 캐릭터 정체성, 기억과 사실의 근거는 코드에서 관리해요. 위기 신호가 감지되면 서버가 안전 안내를 바로 보내요.</p>
+    {% for rule in fixed_rules %}
+    <details{% if forloop.first %} open{% endif %}>
+        <summary>{{ rule.title }}</summary>
+        <p class="rules-text">{{ rule.text }}</p>
+    </details>
+    {% endfor %}
+</section>
+{% endblock %}

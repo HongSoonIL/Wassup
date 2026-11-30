@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Wordmark } from '../Wordmark'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Clock3, House, Images, Plus, SlidersHorizontal, UsersRound } from 'lucide-react'
 import Chat, { createConversationState } from './Chat'
 import { FriendRow, Friends, Lightbox, Onboarding, PostCard, Profile } from './Friends'
@@ -120,7 +121,7 @@ function App() {
 
   return <div className="d-app">
     <header className="d-head"><div className="d-head-inner">
-      <button type="button" className="d-logo" aria-label="wassup 홈" onClick={start}>wassup<span>.</span></button>
+      <button type="button" className="d-logo" aria-label="wassup 홈" onClick={start}><Wordmark/></button>
       {joined[account] && <nav aria-label="주 메뉴">{menu.map(item =>
         <button type="button" key={item.page} aria-current={page === item.page ? 'page' : undefined}
           onClick={() => go(item.page)}><item.icon size={17} />{item.label}</button>

@@ -2,6 +2,7 @@ import { Images, MessageCircle, CircleUserRound } from 'lucide-react'
 import { getFriends } from './chat'
 import type { Friend } from './chat'
 import { usePageData } from './usePageData'
+import { Wordmark } from './Wordmark'
 import './user-nav.css'
 
 const destinations = [
@@ -26,7 +27,7 @@ export function UserNav({ page, unreadCount }: { page: string; unreadCount?: num
   const unread = unreadCount ?? overview.unreadCount
   const active = ['home', 'discover', 'profile'].includes(page) ? 'me' : page
   return <header className="user-nav">
-    <a className="people-logo" href="/" aria-label="wassup 홈">wassup<span>.</span></a>
+    <a className="people-logo" href="/" aria-label="wassup 홈"><Wordmark/></a>
     <nav className="user-nav-links" aria-label="서비스 메뉴">
       {destinations.map(({ page, href, label, Icon }) => <a key={page} href={href}
         aria-current={active === page ? 'page' : undefined}>

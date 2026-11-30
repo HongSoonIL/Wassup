@@ -1,0 +1,19 @@
+#header {
+    --header-bg: #283628;
+    --header-branding-color: #fff;
+    --header-link-color: #fff;
+}
+
+#site-name a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--header-branding-color);
+}
+
+#site-name .ws-wordmark {
+    --wordmark-dot: #cce86c;
+    display: block;
+    width: 128px;
+    height: auto;
+}

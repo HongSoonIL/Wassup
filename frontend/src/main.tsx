@@ -1,5 +1,6 @@
 import { PageTitle, RetryNotice } from './PageParts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, ChevronLeft, ImageOff, Info, X } from 'lucide-react'
 import { getProfile, markRead, messagePhoto, RequestError } from './chat'
@@ -12,7 +13,7 @@ import RoomSettings from './RoomSettings'
 import FriendPortrait from './FriendPortrait'
 import FriendsPage from './FriendsPage'
 import { InboxList, InboxPlaceholder, useInbox } from './Inbox'
-import ProfileBody from './ProfileBody'
+import ProfileBody, { isPlainClick } from './ProfileBody'
 import { FriendIdentity, PhotoViewerProvider, PostPhoto } from './SocialMedia'
 import { PhotoPicker, PhotoPreview, usePhotoDraft } from './PhotoDraft'
 import UserNav from './UserNav'
@@ -28,6 +29,8 @@ const day = (message: Message) => calendar.format(new Date(message.created_at))
 const hour = (message: Message) => clock.format(new Date(message.created_at))
 const atBottom = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop < 24
 const overlayOpen = () => Boolean(history.state?.chatProfile || history.state?.wsPhoto)
+const compactLayout = '(max-width:840px), (pointer:coarse) and (max-height:520px)'
+const initialQuote = JSON.parse(document.getElementById('initial-quote')?.textContent || 'null') as Quote | null
 
 function quotePhotoKey(messageId: number, quote: Extract<Quote, { status: 'available' }>) {
   const scope = quote.kind === 'personal' ? 'personal-quote' : 'quote'
@@ -51,18 +54,23 @@ function updateQuoteUrl(quote: Quote | null) {
   const url = new URL(location.href)
   if (quote?.status === 'available' && quote.kind !== 'personal') url.searchParams.set('source_post', String(quote.id))
   else url.searchParams.delete('source_post')
-  history.replaceState(history.state, '', url)
+  history.replaceState({ ...history.state, messageQuote: quote }, '', url)
 }
 
-function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox> }) {
-  const [quote, setQuote] = useState<Quote | null>(() => JSON.parse(document.getElementById('initial-quote')?.textContent || 'null'))
+function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
+  room: number
+  inbox: ReturnType<typeof useInbox>
+  initialQuote: Quote | null
+  listOpen: boolean
+  onBack: (event: MouseEvent<HTMLAnchorElement>) => void
+}) {
+  const [quote, setQuote] = useState(initialQuote)
   const [draft, setDraft] = useState('')
   const photoDraft = usePhotoDraft()
   const [busy, setBusy] = useState(false)
   const [sendError, setSendError] = useState('')
   const [paging, setPaging] = useState(false)
   const [pageError, setPageError] = useState('')
-  const [listOpen, setListOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(Boolean(history.state?.chatProfile))
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState('')
@@ -84,6 +92,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
   const pagingLock = useRef(false)
   const quoteRevision = useRef(0)
   const albumQuote = useRef<Quote | null>(null)
+  const mounted = useRef(false)
 
   const onArrival = useCallback((ids: number[], animate: boolean) => {
     const covered = overlayOpen() || profileScroll.current !== null || !scroll.current?.clientHeight
@@ -165,15 +174,13 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
 
   useLayoutEffect(() => {
     const thread = scroll.current
-    const compact = window.matchMedia('(max-width:840px), (pointer:coarse) and (max-height:520px)')
-    const layoutChanged = () => { if (!compact.matches) setListOpen(false) }
-    compact.addEventListener('change', layoutChanged)
+    mounted.current = true
     const observer = new ResizeObserver(() => {
       if (thread?.clientHeight && pin.current && !overlayOpen() && profileScroll.current === null) thread.scrollTop = thread.scrollHeight
     })
     if (thread) observer.observe(thread)
     return () => {
-      compact.removeEventListener('change', layoutChanged)
+      mounted.current = false
       observer.disconnect()
     }
   }, [])
@@ -210,6 +217,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
     try {
       await send(text, quote, draftRequest.key(), photo)
       draftRequest.complete()
+      if (!mounted.current) return
       if (revision === quoteRevision.current && quote) clearQuote()
       photoDraft.clear()
       setDraft(value => value === draft ? '' : value)
@@ -243,6 +251,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
   }
   useEffect(() => {
     const restore = () => {
+      if (!demo && location.pathname !== `/chat/${room}/`) return
       const open = Boolean(history.state?.chatProfile)
       closingProfile.current = false
       if (!open) setProfile(null)
@@ -260,7 +269,7 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
-  }, [])
+  }, [room])
   useLayoutEffect(() => {
     const thread = scroll.current
     const modal = dialog.current
@@ -289,20 +298,15 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
   const displayedProfile: Profile | null = demo && character
     ? { ...character, room_id: room, current_activity: activity, next_cursor: null, posts: [] } : profile
 
-  return <PhotoViewerProvider resolvePhoto={resolvePhoto} loading={!ready && !loadError}><main className={'shell room-selected' + (listOpen ? ' show-list' : '')}>
-    <InboxList {...inbox} room={room} demo={demo} onDemoSelect={() => setListOpen(false)}>
-      {latestPhoto && <section className="side-photo"><h3>대화 속 사진</h3>
-        <PostPhoto {...latestPhoto} key={latestPhoto.viewerKey} className="side-photo-button"/></section>}
-    </InboxList>
+  return <PhotoViewerProvider resolvePhoto={resolvePhoto} loading={!ready && !loadError}>
     <section className="chat-pane" aria-label={name + ' 채팅방'}>
       <header className="chat-head">
-        {demo
-          ? <button className="back icon-button" aria-label="대화 목록" onClick={() => setListOpen(true)}><ChevronLeft size={23}/></button>
-          : <a className="back icon-button" href="/messages/" aria-label="대화 목록"><ChevronLeft size={23}/></a>}
+        <a className="back icon-button" href={demo ? '#' : '/messages/'} onClick={onBack} aria-label="대화 목록"><ChevronLeft size={23}/></a>
         <button className="chat-person" aria-label={name + ' 프로필'} aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}>
           <FriendIdentity person={character} detail={<>{status && <span className="chat-activity">{status}</span>}
             <span className="chat-kind">AI 친구{demo ? ' · 미리보기' : root.dataset.sampleReplies === 'true' ? ' · 샘플 답장' : ''}</span></>}/>
         </button>
+        {latestPhoto && <PostPhoto {...latestPhoto} key={latestPhoto.viewerKey} className="room-photo" label="대화 속 최근 사진 확대"/>}
         <button className="icon-button info" aria-label="친구 정보" aria-haspopup="dialog" onClick={e => openProfile(e.currentTarget)}><Info size={21}/></button>
       </header>
       {loadError && <RetryNotice className="chat-load-error" onRetry={() => {
@@ -403,11 +407,77 @@ function Chat({ room, inbox }: { room: number; inbox: ReturnType<typeof useInbox
           : <p className="profile-load" role="status">프로필을 불러오는 중…</p>}
       </>}
     </dialog>
-  </main></PhotoViewerProvider>
+  </PhotoViewerProvider>
 }
 
-function Messaging({ room }: { room?: number }) {
+function Messaging({ initialRoom }: { initialRoom?: number }) {
   const inbox = useInbox(demo)
+  const [room, setRoom] = useState(initialRoom)
+  const [quote, setQuote] = useState(initialQuote)
+  const [demoListOpen, setDemoListOpen] = useState(false)
+  const main = useRef<HTMLElement>(null)
+  const previousRoom = useRef(initialRoom)
+  const initialUrl = useRef(location.pathname + location.search)
+  const returningToInbox = useRef(false)
+
+  useEffect(() => {
+    if (demo) {
+      const compact = window.matchMedia(compactLayout)
+      const restoreRoom = () => { if (!compact.matches) setDemoListOpen(false) }
+      compact.addEventListener('change', restoreRoom)
+      return () => compact.removeEventListener('change', restoreRoom)
+    }
+
+    const restore = () => {
+      returningToInbox.current = false
+      const match = location.pathname.match(/^\/chat\/(\d+)\/$/)
+      setRoom(match ? Number(match[1]) : undefined)
+      setQuote(history.state && 'messageQuote' in history.state ? history.state.messageQuote
+        : location.pathname + location.search === initialUrl.current ? initialQuote : null)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!demo) document.title = room === undefined ? '메시지 · wassup' : '채팅 · wassup'
+    const previous = previousRoom.current
+    previousRoom.current = room
+    if (room === previous) return
+    if (room === undefined) {
+      const row = main.current?.querySelector<HTMLElement>(`.friend-row[href="/chat/${previous}/"]`)
+      const target = row ?? main.current
+      target?.focus({ preventScroll: true })
+    } else if (window.matchMedia(compactLayout).matches) {
+      main.current?.querySelector<HTMLElement>('.back')?.focus({ preventScroll: true })
+    }
+  }, [room])
+
+  function select(event: MouseEvent<HTMLAnchorElement>, next: number) {
+    if (!isPlainClick(event)) return
+    event.preventDefault()
+    if (demo) { setDemoListOpen(false); return }
+    if (next === room) return
+    history.pushState({ fromInbox: room === undefined }, '', event.currentTarget.href)
+    setQuote(null)
+    setRoom(next)
+  }
+
+  function back(event: MouseEvent<HTMLAnchorElement>) {
+    if (!isPlainClick(event)) return
+    event.preventDefault()
+    if (demo) { setDemoListOpen(true); return }
+    if (returningToInbox.current) return
+    if (history.state?.fromInbox) {
+      returningToInbox.current = true
+      history.back()
+    } else {
+      history.pushState(null, '', event.currentTarget.href)
+      setQuote(null)
+      setRoom(undefined)
+    }
+  }
+
   useLayoutEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return
@@ -428,13 +498,17 @@ function Messaging({ room }: { room?: number }) {
     }
   }, [])
   const unreadCount = inbox.friends?.reduce((total, friend) => total + friend.unread_count, 0) ?? 0
-  return <div className={room === undefined ? 'people user-layout inbox-page' : 'messaging' + (demo ? '' : ' user-layout user-layout--viewport')}>
+  const roomVisible = room !== undefined && !demoListOpen
+  return <div className={'messaging' + (demo ? ' messaging-demo' : ' user-layout') + (roomVisible ? ' room-selected' : '')}>
     {!demo && <UserNav page="messages" unreadCount={unreadCount}/>}
-    {room === undefined ? <main className="inbox-main"><PageTitle>메시지</PageTitle><div className="shell">
-      <InboxList {...inbox}/>
-      {!!inbox.friends?.length && <InboxPlaceholder/>}
-    </div></main>
-      : <Chat room={room} inbox={inbox}/>}
+    <main className="messaging-main" ref={main} tabIndex={-1}>
+      {!demo && <PageTitle>메시지</PageTitle>}
+      <div className="shell">
+        <InboxList {...inbox} room={room} demo={demo} onSelect={select}/>
+        {room === undefined ? <InboxPlaceholder hasFriends={Boolean(inbox.friends?.length)}/> : <Chat key={room} room={room} inbox={inbox}
+          initialQuote={quote} listOpen={demoListOpen} onBack={back}/>}
+      </div>
+    </main>
   </div>
 }
 
@@ -445,4 +519,4 @@ createRoot(root).render(page === 'messages' ? <Messaging/> : page || publication
     ? <FriendsPage page={page} characterId={Number(root.dataset.characterId)}/>
     : <Publication studio={publication === 'studio'}/>
   }</PhotoViewerProvider>
-  : <Messaging room={Number(root.dataset.roomId || 1)}/>)
+  : <Messaging initialRoom={Number(root.dataset.roomId || 1)}/>)

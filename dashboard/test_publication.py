@@ -11,8 +11,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import Client, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from chat.models import Friendship
 from llm import photo
@@ -197,15 +198,30 @@ class PublicationTests(TransactionTestCase):
             self.assertEqual(sorted(pool.map(approve_current, range(2))), [200, 409])
         self.assertEqual(FeedPost.objects.filter(state='scheduled').count(), 2)
 
-    def test_studio_uses_kst_cadence_and_bookmarks_without_opening_a_week(self):
+    def test_studio_reads_saved_weeks_without_creating_or_changing_them(self):
         self.now = datetime(2027, 4, 23, 17, 59, tzinfo=KST)
-        self.assertContains(self.ops.get('/studio/'), 'data-week-start="2027-04-19"')
-        self.now += timedelta(minutes=1)
-        self.assertContains(self.ops.get('/studio/'), 'data-week-start="2027-04-26"')
-        self.assertContains(self.ops.get('/studio/?week_start=2027-05-03'), 'data-week-start="2027-05-03"')
-        for value in ('2027-05-04', '20270503', 'bad-date'):
-            self.assertContains(self.ops.get('/studio/', {'week_start': value}), 'data-week-start="2027-04-26"')
-        self.assertEqual(PublicationWeek.objects.count(), 1)
+        failed = PublicationWeek.objects.create(
+            start=date(2027, 5, 3), generation='failed', generation_error='생성 오류', generation_attempts=2,
+        )
+        with CaptureQueriesContext(connection) as queries:
+            current = self.ops.get('/studio/')
+            self.assertContains(current, 'data-week-start="2027-04-19"')
+            self.assertContains(current, f'data-week-detail-url="{self.url}"')
+            self.assertIn('no-store', current['Cache-Control'])
+            self.assertIn(self.post.pk, [post['post_id'] for post in self.ops.get(self.url).json()['posts']])
+            self.now += timedelta(minutes=1)
+            upcoming = self.ops.get('/studio/')
+            self.assertContains(upcoming, 'data-week-start="2027-04-26"')
+            self.assertContains(upcoming, 'data-week-detail-url=""')
+            archived = self.ops.get('/studio/?week_start=2027-05-03')
+            self.assertContains(archived, 'data-week-start="2027-05-03"')
+            self.assertContains(archived, f'data-week-detail-url="/api/ops/weeks/{failed.pk}/"')
+            for value in ('2027-05-04', '20270503', 'bad-date'):
+                self.assertContains(self.ops.get('/studio/', {'week_start': value}), 'data-week-start="2027-04-26"')
+        self.assertFalse(any(q['sql'].startswith(('INSERT ', 'UPDATE ', 'DELETE ')) for q in queries))
+        self.assertEqual(PublicationWeek.objects.count(), 2)
+        failed.refresh_from_db()
+        self.assertEqual((failed.generation, failed.generation_attempts), ('failed', 2))
 
     def test_empty_ready_week_remains_available_for_review(self):
         empty = PublicationWeek.objects.create(start=date(2027, 5, 3), revision=1, generation='ready')

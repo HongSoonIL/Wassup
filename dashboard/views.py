@@ -28,6 +28,7 @@ from world.weekly import bounded_text, due_week_start, normalized, previous_cand
 
 from .admin import character_admin_links
 from .feed import post_page, public_previous
+from .studio import parse_week_start, render_studio
 
 
 def operator(view):
@@ -431,23 +432,21 @@ def preview(request, key):
 
 
 @require_GET
+@never_cache
 @login_required(login_url='/login/')
 @operator
 @ensure_csrf_cookie
 def studio_page(request):
-    start = due_week_start(world_now())
-    requested = request.GET.get('week_start', '')
-    try:
-        selected = date.fromisoformat(requested)
-    except ValueError:
-        selected = None
-    if (
-        selected and selected.isoformat() == requested
-        and selected.weekday() == 0 and selected <= date.max - timedelta(days=7)
-    ):
-        start = selected
-    return render(request, 'dashboard/publication.html', {
-        'page': 'studio', 'week_start': start.isoformat(), 'character_admin_links': character_admin_links(request),
+    requested = request.GET.get('week_start')
+    selected = parse_week_start(requested)
+    start = selected or due_week_start(world_now())
+    week_id = PublicationWeek.objects.filter(start=start).values_list('id', flat=True).first()
+    return render_studio(request, 'dashboard/weekly.html', {
+        'studio_week': start,
+        'week_start': start.isoformat(),
+        'week_detail_url': reverse('studio-week-detail', args=[week_id]) if week_id else '',
+        'invalid_week': requested is not None and selected is None,
+        'character_admin_links': character_admin_links(request),
     })
 
 
@@ -455,4 +454,4 @@ def studio_page(request):
 @login_required(login_url='/login/')
 @ensure_csrf_cookie
 def feed_page(request):
-    return render(request, 'dashboard/publication.html', {'page': 'feed'})
+    return render(request, 'dashboard/publication.html')

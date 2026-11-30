@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Wordmark } from '../Wordmark'
 import {
   ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronLeft,
   ChevronRight, Clock3, Eye, FastForward, FileText, Image as ImageIcon, Images,
@@ -190,7 +191,7 @@ export default function Ops({ characterId, onCharacter, now, onTime, records, on
   }
   return <div className="op-shell">
     <aside className="op-side">
-      <div className="op-brand" aria-label="wassup 스튜디오"><span>wassup<i>.</i></span><small>스튜디오</small></div>
+      <div className="op-brand" aria-label="wassup 스튜디오"><Wordmark/><small>스튜디오</small></div>
       <nav className="op-nav" aria-label="스튜디오 메뉴">
         <button type="button" className={view === 'day' ? 'op-active' : ''} aria-current={view === 'day' ? 'page' : undefined} onClick={() => setView('day')}><CalendarDays size={17} />하루 편집실</button>
         <button type="button" className={view === 'queue' ? 'op-active' : ''} aria-current={view === 'queue' ? 'page' : undefined} onClick={() => setView('queue')}><Layers size={17} />발행 목록</button>

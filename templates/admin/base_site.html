@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'dashboard/admin-brand.css' %}">
+{% endblock %}
+
+{% block branding %}
+    <div id="site-name">
+        <a href="{% url 'admin:index' %}" aria-label="wassup 관리 홈">
+            {% include 'dashboard/wordmark.html' %}
+        </a>
+    </div>
+    {% if user.is_anonymous %}{% include 'admin/color_theme_toggle.html' %}{% endif %}
+{% endblock %}
+
+{% block userlinks %}
+    {% if perms.world.publish_week %}
+        <a href="{% url 'studio' %}">운영 스튜디오</a> /
+    {% elif perms.dashboard.change_dialoguerules %}
+        <a href="{% url 'studio-rules' %}">운영 스튜디오</a> /
+    {% endif %}
+    {{ block.super }}
+{% endblock %}

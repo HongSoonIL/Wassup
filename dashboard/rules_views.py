@@ -1,6 +1,6 @@
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -15,6 +15,7 @@ from world.publication import ReviewError
 from world.weekly import bounded_text
 
 from .rules_models import DialogueRules, TONE_GUIDANCE_LIMIT
+from .studio import parse_week_start, render_studio
 from .views import body
 
 
@@ -120,7 +121,7 @@ def rules_page(request):
 
     if request.method == 'GET':
         rules = DialogueRules.current()
-        return render(request, 'dashboard/rules.html', {
+        return render_studio(request, 'dashboard/rules.html', {
             **rules_document(rules, can_edit),
             'draft': rules.tone_guidance,
             'notice': {
@@ -143,11 +144,15 @@ def rules_page(request):
         rules = save_rules(revision, '' if action == 'reset' else draft)
     except ReviewError as exc:
         rules = DialogueRules.current()
-        return render(request, 'dashboard/rules.html', {
+        return render_studio(request, 'dashboard/rules.html', {
             **rules_document(rules, can_edit),
             'draft': draft,
             'problem': exc.body['detail'],
             'conflict': exc.status == 409 or revision != rules.revision,
         }, status=exc.status)
     result = 'saved' if rules.tone_guidance else 'reset'
-    return redirect(reverse('studio-rules', query={'result': result}))
+    query = {'result': result}
+    week = parse_week_start(request.GET.get('week_start'))
+    if week and request.user.has_perm('world.publish_week'):
+        query['week_start'] = week.isoformat()
+    return redirect(reverse('studio-rules', query=query))

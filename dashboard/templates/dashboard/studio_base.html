@@ -1,0 +1,42 @@
+{% load static %}
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{ studio_title }} · wassup</title>
+    <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
+    <link rel="stylesheet" href="{% static 'dashboard/studio.css' %}">
+    {% block studio_assets %}{% endblock %}
+</head>
+<body class="pub">
+    <a class="studio-skip" href="#studio-main">본문으로 건너뛰기</a>
+    <header class="studio-header">
+        <div class="studio-header-inner">
+            <a class="studio-brand" href="{{ studio_landing }}" aria-label="wassup 스튜디오 홈">
+                {% include 'dashboard/wordmark.html' %}
+                <span>스튜디오</span>
+            </a>
+            <nav aria-label="스튜디오 메뉴">
+                {% for link in studio_links %}
+                <a href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a>
+                {% endfor %}
+            </nav>
+            <div class="studio-account">
+                <a href="{% url 'feed' %}">친구 피드 ↗</a>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit">로그아웃</button>
+                </form>
+            </div>
+        </div>
+    </header>
+    <main id="studio-main" class="{% block studio_class %}{% endblock %}" tabindex="-1">
+        <div class="pub-title">
+            <h1>{{ studio_title }}</h1>
+            {% block studio_title_actions %}{% endblock %}
+        </div>
+        {% block studio_content %}{% endblock %}
+    </main>
+</body>
+</html>

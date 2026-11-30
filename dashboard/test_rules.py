@@ -77,12 +77,24 @@ class RulesTests(TestCase):
         self.assertIn('no-store', response['Cache-Control'])
         self.assertEqual(self.save(0, GUIDANCE).status_code, 403)
         self.assertEqual(self.client.post(self.page, {'revision': 0, 'action': 'reset'}).status_code, 403)
-        self.assertContains(self.client.get('/studio/'), f'data-rules-url="{self.page}"')
+        self.assertContains(self.client.get('/studio/?week_start=2027-04-19'),
+                            f'href="{self.page}?week_start=2027-04-19">대화 규칙</a>')
         page = self.client.get(self.page)
         self.assertContains(page, 'AI냐고 물으면 솔직히 그렇다고 답한다.')
         self.assertNotContains(page, '<textarea')
         self.assertNotContains(page, '기본값으로 되돌리기')
         self.assertFalse(DialogueRules.objects.exists())
+
+    def test_rules_only_navigation_and_studio_brand_stay_on_permitted_route(self):
+        self.client.force_login(self.editor)
+        page = self.client.get(self.page)
+        self.assertContains(page, f'class="studio-brand" href="{self.page}"')
+        self.assertContains(page, f'href="{self.page}" aria-current="page">대화 규칙</a>')
+        self.assertContains(page, '<textarea')
+        for name in ('studio', 'studio-days', 'studio-readiness'):
+            with self.subTest(name=name):
+                self.assertNotContains(page, f'href="{reverse(name)}"')
+                self.assertEqual(self.client.get(reverse(name)).status_code, 403)
 
     def test_put_requires_csrf_and_returns_current_state_for_stale_updates(self):
         self.client = Client(enforce_csrf_checks=True)

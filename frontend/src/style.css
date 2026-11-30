@@ -14,15 +14,19 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 .avatar { width:45px; height:45px; border-radius:16px; object-fit:cover; object-position:50% 36%; flex-shrink:0; background:#dce5c7 }
 .initials { display:grid; place-items:center; color:#485437; font-weight:bold }
 
-.messaging { display:grid; grid-template-rows:minmax(0,1fr); align-items:stretch; height:100dvh; min-height:0; background:var(--ws-paper) }
+.messaging { display:grid; grid-template-rows:minmax(0,1fr); height:100dvh; background:var(--ws-paper) }
+.messaging.user-layout { align-items:stretch; min-height:0 }
+.messaging-main { display:flex; flex-direction:column; width:100%; max-width:1032px; min-width:0; min-height:0; margin-inline:auto; padding:var(--ws-page-top) 28px 24px }
+.messaging-main > .ws-page-title { flex:none }
+.messaging-demo .messaging-main { max-width:1278px; padding:24px }
 .shell {
-  display:grid; grid-template-columns:clamp(254px,26%,324px) minmax(0,1fr); width:min(1230px,calc(100% - 48px));
-  min-height:0; margin:24px auto; overflow:hidden; background:var(--ws-surface); color:var(--ws-ink);
-  border:1px solid var(--ws-line); border-radius:23px; box-shadow:0 8px 36px #3840220b;
+  display:grid; grid-template-columns:clamp(224px,30%,302px) minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+  flex:1; min-height:0; overflow:hidden; background:var(--ws-surface); color:var(--ws-ink);
+  border:1px solid var(--ws-line); border-radius:var(--ws-radius);
 }
-.side { min-height:0; padding:24px 16px 18px; border-right:1px solid var(--ws-line); display:flex; flex-direction:column }
-.brand { display:block; font:1000 43px/1 "Arial Rounded MT Bold","Arial Black",Arial,sans-serif; letter-spacing:-4.3px; margin:0 11px 40px }
-.brand-dot { color:#72932d }
+.side { min-height:0; min-width:0; padding:18px 12px 12px; border-inline-end:1px solid var(--ws-line); display:flex; flex-direction:column }
+.side .ws-empty { border:0; padding:12px }
+.brand { margin:6px 11px 28px }
 .side-heading { margin:0 10px 12px }
 .side nav { flex:1; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:4px }
 .friend-row { color:inherit; text-decoration:none; display:flex; align-items:center; gap:8px; padding:13px 10px; border-radius:15px; margin-bottom:3px }
@@ -37,9 +41,6 @@ button:focus-visible,a:focus-visible,textarea:focus-visible { outline:2px solid 
 p.inbox-notice { color:var(--ws-muted) }
 .inbox-placeholder { display:grid; place-content:center; justify-items:center; gap:12px; padding:24px; text-align:center; color:var(--ws-muted); background:var(--ws-paper); font-size:15px }
 .inbox-placeholder svg { box-sizing:content-box; padding:13px; color:#586d3f; background:#eaf0e2; border-radius:50% }
-.side-photo { margin:24px 8px 8px }
-.side-photo h3 { font-size:13px; font-weight:700; margin:0 0 9px }
-.side-photo .side-photo-button { width:100%; aspect-ratio:1.95; border-radius:14px }
 .preview-note { margin:6px 10px 0; font-size:11px; color:var(--ws-muted) }
 
 .chat-pane { display:flex; flex-direction:column; min-height:0; min-width:0; background:var(--ws-paper) }
@@ -56,7 +57,9 @@ p.inbox-notice { color:var(--ws-muted) }
 .icon-button { display:inline-grid; place-items:center; width:44px; height:44px; flex-shrink:0; border-radius:50%; color:#46523d }
 .icon-button:hover,.face-slot button:hover { background:#eef1e8 }
 .back { display:none }
-.info { margin-left:auto }
+.info,.chat-head > .room-photo { margin-inline-start:auto }
+.chat-head > .room-photo { width:44px; height:44px; flex:none; border-radius:12px }
+.room-photo + .info { margin-inline-start:0 }
 
 .thread { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; overflow-anchor:none; scrollbar-width:thin; scrollbar-color:#cbd2c3 transparent }
 .thread:focus-visible { outline:3px solid #577823; outline-offset:-3px }
@@ -142,13 +145,17 @@ p.inbox-notice { color:var(--ws-muted) }
 
 @media (max-width:840px), (pointer:coarse) and (max-height:520px) {
   html:has(.messaging),body:has(.messaging) { overflow:hidden; overscroll-behavior:none }
-  .messaging { position:fixed; top:var(--chat-top,0px); inset-inline:0; height:var(--chat-height,100dvh); display:flex; flex-direction:column }
-  .messaging:not(.inbox-page) > .user-nav { display:none }
-  .shell { width:100%; margin:0; border:0; border-radius:0; display:block; box-shadow:none }
-  .messaging > .shell { flex:1 }
-  .side { display:none; height:100%; padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); border:0 }
-  .inbox-page .side,.show-list .side { display:flex }
-  .inbox-placeholder,.show-list .chat-pane { display:none }
+  .messaging,.messaging.user-layout { position:fixed; top:var(--chat-top,0px); inset-inline:0; height:var(--chat-height,100dvh); display:flex; flex-direction:column }
+  .messaging > .user-nav { flex:none }
+  .messaging-main { flex:1; max-width:620px; padding:var(--ws-page-top) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left)) }
+  .messaging.room-selected { padding:0 }
+  .room-selected .messaging-main,.messaging-demo .messaging-main { max-width:none; padding:0 }
+  .room-selected > .user-nav,.room-selected .ws-page-title,.room-selected .side { display:none }
+  .shell { display:block }
+  .room-selected .shell,.messaging-demo .shell { border:0; border-radius:0 }
+  .side { height:100%; border:0 }
+  .messaging-demo .side { padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)) }
+  .inbox-placeholder,.messaging-demo:not(.room-selected) .chat-pane { display:none }
   .chat-pane { height:100% }
   .back { display:grid }
   .chat-head { padding:max(8px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-right)) 8px max(2px,env(safe-area-inset-left)); gap:3px; min-height:65px }
@@ -157,6 +164,8 @@ p.inbox-notice { color:var(--ws-muted) }
   .chat-person strong { font-size:18px }
   .chat-person .ws-identity-detail { gap:5px; font-size:11px }
   .chat-activity + .chat-kind { padding-left:5px }
+  .chat-head > .room-photo { display:none }
+  .room-photo + .info { margin-inline-start:auto }
   .thread-inner { padding:3px max(12px,env(safe-area-inset-right)) 18px max(12px,env(safe-area-inset-left)) }
   .day { margin:16px 0 }
   .face-slot { width:36px }

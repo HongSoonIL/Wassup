@@ -57,7 +57,8 @@ class ReadinessTests(TestCase):
         self.assertNotContains(self.client.get('/feed/'), self.url)
 
         self.client.force_login(self.operator)
-        self.assertContains(self.client.get('/studio/'), f'data-readiness-url="{self.url}"')
+        self.assertContains(self.client.get('/studio/?week_start=2027-04-19'),
+                            f'href="{self.url}?week_start=2027-04-19">운영 현황</a>')
         self.assertNotContains(self.client.get('/feed/'), self.url)
         self.assertEqual(self.client.post(self.url).status_code, 405)
         response = self.snapshot()

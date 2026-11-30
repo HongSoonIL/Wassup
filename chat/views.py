@@ -66,6 +66,13 @@ def get_own_room(request, room_id, *, lock=False):
     return room if room.user_id == request.user.id else None
 
 
+def chat_runtime_context(user):
+    return {
+        'sample_replies': settings.DEBUG and settings.LLM_BACKEND == 'fake',
+        'break_reminder': user.pk if user.usage_time_alert else None,
+    }
+
+
 @require_GET
 @login_required
 @ensure_csrf_cookie
@@ -81,7 +88,7 @@ def chat_page(request, room_id):
         quote = quote_json(post) if post else {'status': 'unavailable'}
     return render(request, 'chat/room.html', {
         'room_id': room.pk, 'initial_quote': quote,
-        'sample_replies': settings.DEBUG and settings.LLM_BACKEND == 'fake',
+        **chat_runtime_context(request.user),
     })
 
 

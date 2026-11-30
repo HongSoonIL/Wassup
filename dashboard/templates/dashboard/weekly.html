@@ -1,0 +1,17 @@
+{% extends 'dashboard/studio_base.html' %}
+{% load static %}
+
+{% block studio_assets %}
+<script type="module" src="{% static 'assets/chat.js' %}"></script>
+{% endblock %}
+{% block studio_class %}studio-weekly{% endblock %}
+{% block studio_content %}
+{% include 'dashboard/studio_admin_links.html' %}
+{% if invalid_week %}
+<p class="pub-review-summary" role="status">주간 시작일은 월요일이어야 해요. 기본 주간을 열었어요.</p>
+{% endif %}
+<div id="root" data-publication="studio" data-week-start="{{ week_start }}" data-week-detail-url="{{ week_detail_url }}">
+    <p role="status">주간 발행 화면을 불러오는 중이에요.</p>
+</div>
+<noscript>주간 계획을 보려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+{% endblock %}

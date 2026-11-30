@@ -19,8 +19,7 @@
   background: var(--ws-surface);
   color: var(--ws-ink);
 }
-.people-logo { width: fit-content; font: 1000 39px/.95 "Arial Rounded MT Bold", "Arial Black", Arial, sans-serif; letter-spacing: -4px; text-decoration: none; }
-.people-logo span { color: #719624; }
+.people-logo { display: inline-flex; align-items: center; width: fit-content; min-height: 44px; color: var(--ws-ink); text-decoration: none; }
 .user-nav-links { display: grid; gap: 5px; }
 .user-nav-links a {
   display: flex;
@@ -76,7 +75,7 @@
     border-inline-end: 0;
     border-bottom: 1px solid var(--ws-line);
   }
-  .user-nav .people-logo { font-size: 31px; letter-spacing: -3.3px; }
+  .user-nav .people-logo { --wordmark-width: 104px; }
   .user-layout--viewport .user-nav { min-height: 0; padding: 0; border: 0; }
   .user-layout--viewport .user-nav > .people-logo { display: none; }
   .user-nav-links {

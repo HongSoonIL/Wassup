@@ -4,14 +4,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>{% if page == 'studio' %}주간 발행{% else %}피드{% endif %} · wassup</title>
+    <title>피드 · wassup</title>
     <link rel="stylesheet" href="{% static 'assets/chat.css' %}">
-    {% if page == 'studio' %}<link rel="stylesheet" href="{% static 'dashboard/studio.css' %}">{% endif %}
     <script type="module" src="{% static 'assets/chat.js' %}"></script>
 </head>
 <body>
-    <div id="root" data-publication="{{ page }}"{% if week_start %} data-week-start="{{ week_start }}"{% endif %}{% if page == 'studio' %} data-days-url="{% url 'studio-days' %}" data-readiness-url="{% url 'studio-readiness' %}" data-rules-url="{% url 'studio-rules' %}"{% endif %}></div>
-    {% if character_admin_links %}{{ character_admin_links|json_script:"studio-admin-links" }}{% endif %}
+    <div id="root" data-publication="feed"></div>
     <noscript>이 페이지를 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
 </body>
 </html>
