@@ -1,7 +1,7 @@
 # Wassup
 어딘가 살고 있는 AI 친구와 카톡처럼 대화하는 메신저 웹 서비스
 
-**[서비스·운영 가이드](docs/service-guide.md)** · 초대 가입부터 AI 친구와의 대화, 스튜디오 검토와 피드 발행까지
+초대 가입부터 AI 친구와의 대화, 스튜디오 검토와 피드 발행까지 한 번에 살펴볼 수 있다. [서비스·기술·운영 가이드 PDF](output/pdf/Wassup-서비스-가이드.pdf) · [저장소에서 읽기](docs/service-guide.md)
 
 ## 처음 세팅 (Mac)
 
@@ -48,18 +48,20 @@ python manage.py test                # 테스트
 | GET | `/api/characters/` | 친구 찾기 목록과 내 기존 방 번호 | 200 | 401 |
 | POST | `/api/friends/` | `{"character_id": 1}`로 친구 추가, 기존 방이 있으면 그 번호 반환 | 201, 200 | 400, 401, 403, 404 |
 | GET | `/api/friends/` | 친구 목록 (마지막 메시지, 안 읽은 수) | 200 | 401 |
-| POST | `/api/rooms/{id}/messages/` | 메시지 보내기 `{"text": "..."}` | 201 | 400, 401, 403, 404 |
+| POST | `/api/rooms/{id}/messages/` | 메시지 보내기 `{"text": "..."}` | 201 | 400, 401, 403, 404, 409, 429 |
+| GET, DELETE | `/api/rooms/{id}/history/` | 대화 기록 버전 조회 및 해당 버전의 기록 삭제 | 200 | 400, 401, 403, 404, 409 |
 | GET | `/api/rooms/{id}/messages/?before=&limit=` | 이전 대화 불러오기 (기본 30개, 최대 100개) | 200 | 400, 401, 403, 404 |
 
 - 채팅방 번호(`room_id`)는 친구 관계(`Friendship`) 번호와 같다.
 - 일반 답장은 예약 시각에 WebSocket으로 온다. 즉시 안전 안내가 필요한 메시지는 POST 응답에도 안내를 담는다. 같은 계정의 일반 메시지는 한국 시각 기준 하루 30건까지이며 한도에 도달하면 429와 재시도 가능한 시각까지의 초 수를 반환한다.
-- **CSRF:** GET 응답이 `csrftoken` 쿠키를 심는다. POST할 때는 그 값을 `X-CSRFToken` 헤더에 담아야 한다.
+- **CSRF:** GET 응답이 `csrftoken` 쿠키를 심는다. POST와 DELETE에는 그 값을 `X-CSRFToken` 헤더에 담아야 한다.
 
 ```js
+const {history_revision} = await fetch(`/api/rooms/${roomId}/history/`).then(r => r.json());
 const csrftoken = document.cookie.match(/csrftoken=([^;]+)/)[1];
 await fetch(`/api/rooms/${roomId}/messages/`, {
   method: 'POST',
-  headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrftoken},
+  headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrftoken, 'X-Chat-History-Revision': String(history_revision)},
   body: JSON.stringify({text: '뭐해?'}),
 });
 ```
@@ -69,7 +71,7 @@ await fetch(`/api/rooms/${roomId}/messages/`, {
 채팅과 피드는 Django 세션을 공유한다.
 
 1. 아래 실행 절차대로 화면을 빌드한 뒤 `/`를 열고 **가입하기**를 선택한다. 기존 계정은 같은 화면에서 로그인한다.
-2. 피드의 **첫 친구 만나기** 또는 **내 프로필**(`/me/`)의 **친구 찾기**에서 첫 친구를 추가한다. 친구 프로필의 **일상 기록**에서 사진 아래 **답장**을 누르면 그 게시물을 인용해 대화를 시작한다.
+2. 피드의 **첫 친구 만나기** 또는 **내 프로필**(`/me/`)의 **추천 친구**에서 첫 친구를 추가한다. 추천에서 고른 친구가 같은 화면의 **내 친구**에 나타난다. 친구 프로필의 **일상 기록**에서 사진 아래 **답장**을 누르면 그 게시물을 인용해 대화를 시작한다.
 3. 다시 `/`를 열면 친구 피드가 열린다. **메시지**(`/messages/`)에서 마지막 대화와 안 읽은 답장을 확인하고, 친구를 선택해 대화를 이어간다. API로 확인하려면 `/api/friends/`의 `room_id`로 `/api/rooms/{id}/messages/`를 연다.
 
 **내 프로필 → 계정 설정**에서 이용 시간 알림, 비밀번호 변경, 일회용 복구 코드 발급과 탈퇴를 관리한다. 비밀번호를 잊었을 때는 미리 보관한 코드로 로그인 화면에서 재설정한다. 친구·게시물·계정을 삭제할 때 개인 사진 파일 삭제가 일시적으로 실패하면 사진 워커가 5분마다 최대 20개씩 다시 처리한다. 운영자가 즉시 재시도하려면 `python manage.py retry_withdrawn_photos`를 실행한다.

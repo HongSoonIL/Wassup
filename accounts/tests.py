@@ -47,7 +47,7 @@ class AccountEntryTests(TestCase):
         self.assertNotIn('birth_date', [field.name for field in User._meta.fields])
         self.assertFalse(user.friendships.exists())
         self.assertEqual(csrf.get('/api/feed/').json()['posts'], [])
-        self.assertContains(csrf.get('/discover/'), 'data-friends-page="discover"')
+        self.assertRedirects(csrf.get('/discover/'), '/home/#recommendations')
         character = Character.objects.create(name='도현', age=23)
         added = csrf.post(
             '/api/friends/', {'character_id': character.pk}, content_type='application/json',
@@ -148,11 +148,11 @@ class AccountEntryTests(TestCase):
         Friendship.objects.create(user=User.objects.create_user('other'), character=character)
         self.assertEqual(self.client.get(profile).status_code, 404)
         Friendship.objects.create(user=user, character=character)
+        self.assertRedirects(self.client.get('/discover/'), '/home/#recommendations')
         for url, page, title in [
-            ('/home/', 'home', '친구 홈'),
+            ('/home/', 'home', '친구'),
             ('/messages/', 'messages', '메시지'),
             ('/me/', 'me', '내 프로필'),
-            ('/discover/', 'discover', '친구 찾기'),
             (profile, 'profile', '친구 프로필'),
         ]:
             with self.subTest(page=page):

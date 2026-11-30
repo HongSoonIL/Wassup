@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
-import { ArrowUpRight, Check, ChevronDown, Image as ImageIcon, MessageCircle, RefreshCw, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, Image as ImageIcon, MessageCircle, RefreshCw } from 'lucide-react'
 import './publication.css'
 import { returnToLogin } from './chat'
 import type { Friend, PostSummary } from './chat'
 import { PersonProfile } from './FriendsPage'
+import ProfileDialog from './ProfileDialog'
 import { getFeed, postKey, usePostTimeline } from './posts'
 import { PersonalPostCard, PersonalPostComposer } from './PersonalPosts'
 import { FriendIdentity, PostPhoto } from './SocialMedia'
@@ -143,7 +144,6 @@ function FeedProfileDialog({ route, openPost }: {
     history.back()
   }
   function followPost(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) { close(); return }
     if (!isPlainClick(event) || !(event.target instanceof Element)) return
     const link = event.target.closest<HTMLAnchorElement>('a[href^="/feed/#post-"]')
     if (!link) return
@@ -151,15 +151,9 @@ function FeedProfileDialog({ route, openPost }: {
     leavingForPost.current = true
     openPost(Number(link.hash.slice(6)))
   }
-  return <dialog className="feed-profile-dialog" aria-label="친구 프로필" ref={dialog}
-    onCancel={event => { event.preventDefault(); close() }} onClick={followPost}>
-    <div className="feed-profile-panel">
-      <div className="feed-profile-bar"><b>친구 프로필</b>
-        <button type="button" className="feed-profile-close" aria-label="프로필 닫기" onClick={close} autoFocus><X size={19}/></button>
-      </div>
-      <PersonProfile key={route.characterId} characterId={route.characterId}/>
-    </div>
-  </dialog>
+  return <ProfileDialog dialog={dialog} label="친구 프로필" onDismiss={close} onContentClick={followPost}>
+    <PersonProfile key={route.characterId} characterId={route.characterId}/>
+  </ProfileDialog>
 }
 
 function Feed({ friends }: { friends?: Friend[] }) {
@@ -232,13 +226,13 @@ function Feed({ friends }: { friends?: Friend[] }) {
   return <>
     <PageTitle action={<button className="feed-refresh" type="button" aria-label="피드 새로고침" disabled={busy} onClick={() => void load()}><RefreshCw size={17}/></button>}>피드</PageTitle>
     {friends?.length === 0 &&
-      <EmptyState action={<a className="people-secondary" href="/discover/">첫 친구 만나기 <ArrowUpRight size={16}/></a>}>
+      <EmptyState action={<a className="people-secondary" href="/home/#recommendations">첫 친구 만나기 <ArrowUpRight size={16}/></a>}>
         친구를 추가하면 그 친구의 일상이 여기에 보여요.
       </EmptyState>}
     <PersonalPostComposer onCreate={add}/>
     {error && <div role="alert" className="people-alert">{error}<button onClick={() => void retry()}>다시 시도</button></div>}
     {unavailable && <p role="status" className="people-note">이 게시물을 볼 수 없어요.</p>}
-    {page?.posts.length === 0 && friends?.length !== 0 && <EmptyState action={<a className="people-secondary" href="/discover/">친구 찾기 <ArrowUpRight size={16}/></a>}>아직 올라온 친구 소식이 없어요.</EmptyState>}
+    {page?.posts.length === 0 && friends?.length !== 0 && <EmptyState action={<a className="people-secondary" href="/home/#recommendations">추천 친구 보기 <ArrowUpRight size={16}/></a>}>아직 올라온 친구 소식이 없어요.</EmptyState>}
     <div className="feed-posts">{page?.posts.map(post => {
       if (post.kind === 'personal') return <PersonalPostCard key={postKey(post)} post={post} onDelete={remove}/>
       const person = people.get(post.character_id) || { name: post.name, profile_image: null }
@@ -285,7 +279,7 @@ function FeedFriends({ overview }: { overview: ReturnType<typeof useFriendsOverv
           </a>
         </li>
       })}
-    </ul> : <a className="people-secondary" href="/discover/">친구 찾기</a>)}
+    </ul> : <a className="people-secondary" href="/home/#recommendations">추천 친구 보기</a>)}
   </aside>
 }
 

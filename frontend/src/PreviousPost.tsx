@@ -6,13 +6,13 @@ import { PostPhoto, useTransientPhoto } from './SocialMedia'
 import './previous-post.css'
 
 type Preview = { status: 'closed' | 'loading' | 'unavailable' | 'error' } | { status: 'ready'; post: PostSummary }
-type ReadingPosition = { scroller: HTMLDialogElement | null; offset: number }
+type ReadingPosition = { scroller: HTMLElement | null; offset: number }
 
 const published = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 
-function readingOffset(button: HTMLButtonElement, scroller: HTMLDialogElement | null) {
+function readingOffset(button: HTMLButtonElement, scroller: HTMLElement | null) {
   return button.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0)
 }
 
@@ -75,7 +75,7 @@ export default function PreviousPost({ id, version }: Pick<PostSummary, 'id' | '
 
   function open() {
     if (!toggle.current) return
-    const scroller = toggle.current.closest<HTMLDialogElement>('dialog[open]')
+    const scroller = toggle.current.closest<HTMLElement>('.profile-dialog-body')
     readingPosition.current = { scroller, offset: readingOffset(toggle.current, scroller) }
     void refresh()
   }

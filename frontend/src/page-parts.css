@@ -19,10 +19,6 @@
 .feed-quote:hover { color: var(--ws-ink); text-decoration: underline; }
 .user-layout :focus-visible { outline: 3px solid #577823; outline-offset: 2px; }
 
-@media (min-width: 841px) {
-  html:has(.people .user-layout,.people.user-layout) { scrollbar-gutter: stable; }
-}
-
 /* Align the three tab headers to the same content column. */
 .user-layout > :is(.feed-layout,.people-me) {
   width: 100%; max-width: 1032px; margin: 0 auto;

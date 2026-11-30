@@ -16,6 +16,7 @@ from django.db.models import Exists, F, OuterRef, Q
 from accounts.birthdays import asks_birthday
 from chat import crisis as safety, quota
 from chat.live import publish_room_events
+from chat.history import HistoryChanged
 from chat.models import Friendship, Message, ReplyBubble, ReplyPlan
 from chat.reply_timing import CONVERSATION_WINDOW, PHONE_OPEN_WINDOW, ReplyTiming, followup_timing, plan_reply
 from chat.serialization import iso, message_json, readable_photo
@@ -55,11 +56,11 @@ def cancel_remaining(plan):
     plan.save(update_fields=['status', 'updated_at'])
 
 
-def accept_message(room_id, text, source_post_id=None, *, photo=None, client_message_id=None):
+def accept_message(room_id, text, source_post_id=None, *, photo=None, client_message_id=None, history_revision=None):
     message = Message(room_id=room_id, text=text, sender=Message.Sender.USER, user_photo=photo,
                       kind=Message.Kind.PHOTO if photo else Message.Kind.TEXT, client_message_id=client_message_id)
     try:
-        return _accept_message(message, source_post_id)
+        return _accept_message(message, source_post_id, history_revision)
     except Exception:
         # File storage isn't rolled back along with the database.
         if message.user_photo and message.user_photo._committed:
@@ -69,10 +70,12 @@ def accept_message(room_id, text, source_post_id=None, *, photo=None, client_mes
 
 
 @transaction.atomic
-def _accept_message(message, source_post_id):
+def _accept_message(message, source_post_id, history_revision):
     # Both message acceptance and dispatch lock the room before touching its plan.
     room_id = message.room_id
     room = Friendship.objects.select_for_update().get(pk=room_id)
+    if history_revision is not None and history_revision != room.history_revision:
+        raise HistoryChanged(room.history_revision)
     if message.client_message_id:
         previous = room.messages.filter(client_message_id=message.client_message_id).first()
         if previous:
@@ -108,17 +111,20 @@ def _accept_message(message, source_post_id):
         room.save(update_fields=['support_until'])
         events.extend([{'type': 'typing.stop'}, {'type': 'message.new', 'message': message_json(reply, now=now)}])
         # The sender also receives the persisted notice in HTTP, even if Redis is slow.
-        transaction.on_commit(lambda: publish_room_events(room_id, events, timeout=0.4), robust=True)
+        transaction.on_commit(lambda: publish_room_events(room_id, events, history_revision=room.history_revision,
+                                                         timeout=0.4), robust=True)
         return message
     remember_new_result(message)
     enqueue(message)
     if plan and plan.status == ReplyPlan.Status.SENDING:
         cancel_remaining(plan)
-        transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}]))
+        transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}],
+                                                         history_revision=room.history_revision))
         plan = None
     if plan:
         if plan.tentative_typing_at is None and plan.tentative_typing_until and plan.status == ReplyPlan.Status.READ:
-            transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}]))
+            transaction.on_commit(lambda: publish_room_events(room_id, [{'type': 'typing.stop'}],
+                                                             history_revision=room.history_revision))
         plan.tentative_typing_at = plan.tentative_typing_until = None
         plan.trigger_message = message
         plan.result, plan.model_name, plan.context_versions = [], '', {}
@@ -213,7 +219,7 @@ def _dispatch_plan(plan_id, room_id, now):
     else:
         dispatch_first(plan, now, events)
     if events:
-        transaction.on_commit(lambda: publish_room_events(room_id, events))
+        transaction.on_commit(lambda: publish_room_events(room_id, events, history_revision=room.history_revision))
 
 
 def lock_current_posts(plan, versions, now):

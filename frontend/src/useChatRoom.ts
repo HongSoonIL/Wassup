@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getMessages, mergeMessages, RequestError, sendMessage } from './chat'
+import { announceHistoryRevision, getMessages, knownHistoryRevision, mergeMessages, onHistoryCleared, RequestError, sendMessage } from './chat'
 import type { Message, Quote } from './chat'
 import { subscribeToRoom } from './live'
 import { sampleMessages } from './preview'
@@ -13,6 +13,8 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
   const [activity, setActivity] = useState<string | null>(null)
   const [typing, setTyping] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const revision = useRef(demo ? 0 : knownHistoryRevision(room))
+  const [historyRevision, setHistoryRevision] = useState<number | null>(demo ? 0 : null)
   const retry = useRef<() => void>(() => {})
   const known = useRef(new Set(demo ? sampleMessages.map(message => message.id) : []))
   const photosToRefresh = useRef(new Set<number>())
@@ -69,29 +71,59 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       setTyping(remaining > 0)
       if (remaining > 0) typingTimer = window.setTimeout(stopTyping, remaining)
     }
+    function applyClear(next: number) {
+      if (next <= revision.current) return
+      revision.current = next
+      setHistoryRevision(next)
+      first = true
+      known.current.clear()
+      photosToRefresh.current.clear()
+      pendingReads.current.clear()
+      newest.current = 0
+      resetConnection()
+      setMessages([])
+      setMore(false)
+      setReady(false)
+      setLoadError('')
+      resync()
+    }
+    const unsubscribe = onHistoryCleared((clearedRoom, next) => {
+      if (clearedRoom === room) applyClear(next)
+    })
     async function sync() {
       if (document.hidden || syncing) return
       syncing = true
-      const revision = typingRevision
+      const typingAtRequest = typingRevision
       const epoch = connection
       const through = newest.current
       const historical = new Set([...photosToRefresh.current].sort((a, b) => b - a))
       try {
         const history = await getMessages(room)
+        if (!active || history.history_revision < revision.current) return
+        if (history.history_revision > revision.current) {
+          announceHistoryRevision(room, history.history_revision)
+          applyClear(history.history_revision)
+          historical.clear()
+        }
+        const acceptedRevision = history.history_revision
         let page = history
         let batch = history.messages
         while (active && !first && through > 0 && page.has_more && page.messages[0]?.id > through) {
           page = await getMessages(room, page.messages[0].id)
+          if (!active) return
+          announceHistoryRevision(room, page.history_revision)
+          if (page.history_revision !== acceptedRevision || revision.current !== acceptedRevision) return
           batch = [...page.messages, ...batch]
         }
-        if (!active) return
+        if (!active || revision.current !== acceptedRevision) return
         setActivity(history.current_activity || null)
-        if (revision === typingRevision) showTypingUntil(history.typing_until)
+        if (typingAtRequest === typingRevision) showTypingUntil(history.typing_until)
         receive(batch, first ? 'history' : 'snapshot')
         if (first || !through) setMore(history.has_more)
         first = false
         if (epoch === connection) synchronized = true
         setReady(true)
+        setHistoryRevision(acceptedRevision)
         setLoadError('')
         // The latest page cannot confirm the availability of photos already loaded further up the thread.
         // Start a page at each remaining photo; that page can refresh multiple loaded photos together.
@@ -100,10 +132,16 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
           if (!active || document.hidden) break
           const older = await getMessages(room, id + 1)
           if (!active) return
+          announceHistoryRevision(room, older.history_revision)
+          if (older.history_revision !== acceptedRevision || revision.current !== acceptedRevision) return
           receive(older.messages.filter(message => historical.delete(message.id)), 'history')
         }
       } catch (error) {
         if (!active) return
+        if (error instanceof RequestError && error.historyRevision !== undefined) {
+          announceHistoryRevision(room, error.historyRevision)
+          return
+        }
         if (error instanceof RequestError && error.status === 404) {
           setReady(false)
           window.location.replace('/home/')
@@ -130,7 +168,15 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       stopTyping()
     }
     const disconnect = subscribeToRoom(room, event => {
+      const eventRevision = event.history_revision ?? 0
+      if (eventRevision < revision.current) return
+      if (eventRevision > revision.current) {
+        announceHistoryRevision(room, eventRevision)
+        applyClear(eventRevision)
+      }
       switch (event.type) {
+        case 'history.cleared':
+          break
         case 'message.read':
           if (!known.current.has(event.message_id)) pendingReads.current.set(event.message_id, event.read_at)
           setMessages(old => old.map(message => message.id === event.message_id
@@ -176,6 +222,7 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       clearInterval(timer)
       clearTimeout(typingTimer)
       disconnect()
+      unsubscribe()
       document.removeEventListener('visibilitychange', visibility)
       window.removeEventListener('pageshow', restored)
       window.removeEventListener('online', resync)
@@ -183,7 +230,18 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
   }, [room, demo, receive, onMessage])
 
   async function loadOlder(before: number, capturePosition: () => void) {
-    const page = await getMessages(room, before)
+    const requested = revision.current
+    let page
+    try {
+      page = await getMessages(room, before)
+    } catch (error) {
+      if (error instanceof RequestError && error.historyRevision !== undefined) {
+        announceHistoryRevision(room, error.historyRevision)
+      }
+      throw error
+    }
+    announceHistoryRevision(room, page.history_revision)
+    if (requested !== revision.current || page.history_revision !== requested) return
     capturePosition()
     setMore(page.has_more)
     receive(page.messages, 'history')
@@ -191,7 +249,18 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
 
   async function send(text: string, quote: Quote | null, key: string, photo?: File) {
     if (!demo) {
-      const { sent, immediate_reply } = await sendMessage(room, text, quote, key, photo)
+      const requested = revision.current
+      let receipt
+      try {
+        receipt = await sendMessage(room, requested, text, quote, key, photo)
+      } catch (error) {
+        if (error instanceof RequestError && error.historyRevision !== undefined) {
+          announceHistoryRevision(room, error.historyRevision)
+        }
+        throw error
+      }
+      if (requested !== revision.current) return
+      const { sent, immediate_reply } = receipt
       receive([sent], 'receipt')
       onMessage(room, sent)
       if (immediate_reply) {
@@ -226,5 +295,6 @@ export default function useChatRoom(room: number, demo: boolean, onArrival: Arri
       }, 2600),
     ]
   }
-  return { messages, ready, more, activity, typing, loadError, retry: () => retry.current(), loadOlder, send }
+  return { messages, ready, more, activity, typing, loadError, historyRevision,
+    currentHistoryRevision: () => revision.current, retry: () => retry.current(), loadOlder, send }
 }

@@ -106,7 +106,7 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
       <div className="me-identity"><span className="me-avatar" aria-hidden="true">{Array.from(name)[0]}</span>
         <div><SectionTitle>{name}</SectionTitle>{profile.bio && <p>{profile.bio}</p>}</div></div>
       <div className="me-actions"><a className="people-secondary" href="/me/?section=edit">프로필 편집</a>
-        <a className="people-secondary" href="/discover/"><UserPlus size={17}/>친구 찾기</a></div>
+        <a className="people-secondary" href="/home/#recommendations"><UserPlus size={17}/>추천 친구</a></div>
       <a href="/home/" className="me-friends"><UsersRound size={18}/>내 친구
         {friendCount !== undefined && <span>{friendCount}명</span>}<ChevronRight size={18}/></a>
     </section>

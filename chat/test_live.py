@@ -64,6 +64,24 @@ class RoomSocketTests(TransactionTestCase):
                 self.assertFalse((await socket.connect())[0])
                 await socket.disconnect()
 
+    async def test_clear_fences_late_socket_batches(self):
+        owner = await sync_to_async(self.socket)(self.owner)
+        self.assertTrue((await owner.connect())[0])
+        try:
+            response = await sync_to_async(self.client.delete)(
+                f'/api/rooms/{self.room.pk}/history/', headers={'X-Chat-History-Revision': '0'},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(await owner.receive_json_from(), {'type': 'history.cleared', 'history_revision': 1})
+            event = {'type': 'message.new', 'message': {'id': 2, 'text': '이전 답장'}}
+            await sync_to_async(publish_room_events)(self.room.pk, [event], history_revision=0)
+            self.assertTrue(await owner.receive_nothing())
+            event = {'type': 'message.new', 'message': {'id': 3, 'text': '새 답장'}}
+            await sync_to_async(publish_room_events)(self.room.pk, [event], history_revision=1)
+            self.assertEqual(await owner.receive_json_from(), {**event, 'history_revision': 1})
+        finally:
+            await owner.disconnect()
+
     async def test_tabs_receive_the_same_bubble_and_typing_continues_after_a_tab_closes(self):
         now = timezone.now()
 

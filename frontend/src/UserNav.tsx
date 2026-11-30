@@ -25,7 +25,7 @@ export function useFriendsOverview(enabled = true) {
 export function UserNav({ page, unreadCount }: { page: string; unreadCount?: number }) {
   const overview = useFriendsOverview(unreadCount === undefined)
   const unread = unreadCount ?? overview.unreadCount
-  const active = ['home', 'discover', 'profile'].includes(page) ? 'me' : page
+  const active = ['home', 'profile'].includes(page) ? 'me' : page
   return <header className="user-nav">
     <a className="people-logo" href="/" aria-label="wassup 홈"><Wordmark/></a>
     <nav className="user-nav-links" aria-label="서비스 메뉴">

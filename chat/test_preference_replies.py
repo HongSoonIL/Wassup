@@ -89,7 +89,7 @@ class PreferenceReplyTests(TestCase):
         with patch('chat.replies.publish_room_events') as publish, self.captureOnCommitCallbacks(execute=True):
             dispatch_due(plan.reply_at)
             dispatch_due(plan.reply_at)
-        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}])
+        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}], history_revision=0)
         self.assertFalse(plan.bubbles.exists())
 
         self.prepare(self.echo)
@@ -152,7 +152,7 @@ class PreferenceReplyTests(TestCase):
         with patch('chat.replies.publish_room_events') as publish, self.captureOnCommitCallbacks(execute=True):
             dispatch_due(plan.typing_at + timedelta(seconds=1))
             dispatch_due(plan.typing_at + timedelta(seconds=1))
-        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}])
+        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}], history_revision=0)
         self.assertFalse(plan.bubbles.exists())
 
     def test_removal_cancels_an_already_typing_tail_without_affecting_other_accounts(self):
@@ -167,7 +167,7 @@ class PreferenceReplyTests(TestCase):
         self.change(self.owner, None)
         with patch('chat.replies.publish_room_events') as publish, self.captureOnCommitCallbacks(execute=True):
             dispatch_due(tail.typing_at)
-        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}])
+        publish.assert_called_once_with(self.room.pk, [{'type': 'typing.stop'}], history_revision=0)
         dispatch_due(tail.deliver_at)
         dispatch_due(other_tail.typing_at)
         other_tail.refresh_from_db()

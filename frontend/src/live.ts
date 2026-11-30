@@ -1,14 +1,17 @@
 import type { Message } from './chat'
 
-type RoomEvent =
+type RoomEvent = { history_revision?: number } & (
   | { type: 'message.read'; message_id: number; read_at: string }
   | { type: 'message.new'; message: Message }
   | { type: 'typing.start'; expires_at?: string }
   | { type: 'typing.stop' }
+  | { type: 'history.cleared'; history_revision: number }
+)
 
 function parseEvent(data: string): RoomEvent | undefined {
   try {
     const event = JSON.parse(data)
+    if (event?.history_revision !== undefined && !Number.isSafeInteger(event.history_revision)) return
     switch (event?.type) {
       case 'message.read':
         if (typeof event.message_id === 'number' && typeof event.read_at === 'string') return event
@@ -19,6 +22,8 @@ function parseEvent(data: string): RoomEvent | undefined {
       case 'typing.start':
       case 'typing.stop':
         return event
+      case 'history.cleared':
+        if (typeof event.history_revision === 'number') return event
     }
   } catch {
     // The REST snapshot can recover a missed or unrecognized event.

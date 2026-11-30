@@ -30,7 +30,7 @@ class Reaction:
     token: UUID
     day: date
     friends: list[dict]
-    # room id -> (consent revision, free slot id, newest incoming message id)
+    # room id -> (consent revision, free slot id, newest incoming message id, history revision)
     room_snapshots: dict
 
 
@@ -49,10 +49,14 @@ def _rooms(user_id, now):
             .alias(slot_state=active_slot_value(now, 'state', character)).filter(slot_state=State.FREE))
 
 
+def _rooms_for_post(user_id, now, posted_at):
+    return _rooms(user_id, now).filter(Q(history_cleared_at__isnull=True) | Q(history_cleared_at__lt=posted_at))
+
+
 def _candidates(day, now):
     owner = OuterRef('owner_id')
     return list(_due_posts(now).filter(
-        Exists(_rooms(owner, now)), ~Exists(birthdays.blocked(owner, now)),
+        Exists(_rooms_for_post(owner, now, OuterRef('created_at'))), ~Exists(birthdays.blocked(owner, now)),
         ~Exists(ProactiveDelivery.objects.filter(user_id=owner, day=day)),
         ~Exists(proactive._active_claims(owner, day, now)),
         ~Exists(proactive._active_reactions(owner, now)),
@@ -75,7 +79,7 @@ def _claim(post_id, owner_id, day):
     if post is None:
         return None
     inbound = Message.objects.filter(room_id=OuterRef('pk'), sender=Message.Sender.USER).order_by('-pk')
-    rooms = (_rooms(owner_id, now).annotate(inbound=Subquery(inbound.values('pk')[:1]))
+    rooms = (_rooms_for_post(owner_id, now, post.created_at).annotate(inbound=Subquery(inbound.values('pk')[:1]))
              .select_related('character__persona').order_by('pk'))
     friends, snapshots = [], {}
     for room in rooms:
@@ -85,7 +89,7 @@ def _claim(post_id, owner_id, day):
             'room_id': room.pk, 'name': person.name, 'major': person.major, 'status_message': person.status_message,
             'personality': persona.personality if persona else '', 'voice': persona.speech_rules if persona else '',
         })
-        snapshots[room.pk] = room.proactive_revision, room.slot_id, room.inbound or 0
+        snapshots[room.pk] = room.proactive_revision, room.slot_id, room.inbound or 0, room.history_revision
     if not friends:
         return None
     claim, _ = PersonalPostReaction.objects.get_or_create(post=post)
@@ -124,7 +128,10 @@ def _finish(reaction, decision, description='', *, failed=False):
     if not decision or decision[0] not in reaction.room_snapshots:
         proactive._release(claim, status=Status.DECLINED)
         return None
-    revision, slot_id, inbound = reaction.room_snapshots[decision[0]]
+    revision, slot_id, inbound, history_revision = reaction.room_snapshots[decision[0]]
+    if room is not None and room.history_revision != history_revision:
+        proactive._release(claim, at=now)
+        return None
     if room is not None and proactive._inbound_through(room) != inbound:
         proactive._release(claim, status=Status.DECLINED)
         return None
@@ -148,7 +155,7 @@ def _finish(reaction, decision, description='', *, failed=False):
     claim.status, claim.token, claim.available_at = Status.SENT, None, None
     claim.save(update_fields=['photo_description', 'status', 'token', 'available_at'])
     event = {'type': 'message.new', 'message': message_json(message, now=now)}
-    transaction.on_commit(lambda: publish_room_events(room.pk, [event]), robust=True)
+    transaction.on_commit(lambda: publish_room_events(room.pk, [event], history_revision=room.history_revision), robust=True)
     return message
 
 

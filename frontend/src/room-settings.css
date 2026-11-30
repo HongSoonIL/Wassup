@@ -34,9 +34,12 @@
   font-weight: 650;
 }
 .room-settings .room-delete { color: #912f22; }
+.room-delete-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .room-settings .room-delete-dialog {
   box-sizing: border-box;
   width: min(400px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
   padding: 20px;
   border: 1px solid var(--ws-line);
   border-radius: var(--ws-radius);

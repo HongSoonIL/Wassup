@@ -234,7 +234,7 @@ def _finish(followup, text, *, failed=False):
     message = Message.objects.create(room=room, sender=Message.Sender.CHARACTER, text=text, created_at=now)
     _release(claim, status=ProactiveClaim.Status.SENT)
     event = {'type': 'message.new', 'message': message_json(message)}
-    transaction.on_commit(lambda: publish_room_events(room.pk, [event]), robust=True)
+    transaction.on_commit(lambda: publish_room_events(room.pk, [event], history_revision=room.history_revision), robust=True)
     return message
 
 

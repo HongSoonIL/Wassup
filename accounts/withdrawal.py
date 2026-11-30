@@ -40,6 +40,14 @@ def queue_private_photo_removal(names, using):
     transaction.on_commit(lambda: purge_withdrawn_photos(queue.filter(name__in=names)), using=using, robust=True)
 
 
+def queue_message_photos(messages):
+    with_photos = messages.exclude(user_photo='')
+    names = set(with_photos.values_list('user_photo', flat=True))
+    if names:
+        queue_private_photo_removal(names, messages.db)
+        with_photos.update(user_photo='')
+
+
 def delete_locked_account(user):
     """Caller holds the user row FOR UPDATE in the same transaction."""
     # Chat and reaction workers can already hold a room or post while waiting for the user.

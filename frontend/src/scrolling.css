@@ -1,0 +1,20 @@
+/* Keep the content column in place when a desktop scrollbar appears or a dialog opens. */
+@media (min-width: 681px) {
+  html { scrollbar-gutter: stable; }
+}
+html:has(dialog:modal) { overflow: hidden; }
+
+:is(.profile-dialog-body, .thread, .side nav, .feed-friends-list, .user-nav, .readiness-model-table) {
+  scrollbar-color: #7c8876 transparent;
+}
+@media (pointer: fine) {
+  :is(.profile-dialog-body, .thread, .side nav, .feed-friends-list, .user-nav) {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+  }
+}
+@media (forced-colors: active) {
+  :is(.profile-dialog-body, .thread, .side nav, .feed-friends-list, .user-nav, .readiness-model-table) {
+    scrollbar-color: auto;
+  }
+}

@@ -2,7 +2,7 @@
 
 ## 현재 Django API
 
-`/signup/`에서 가입하거나 `/login/`에서 로그인한 뒤 `/discover/`에서 친구를 추가한다. 같은 브라우저에서 `GET /api/friends/`를 열어 `friends[].room_id`를 확인한다. 이 값이 채팅방 번호다. 채팅방 헤더에는 같은 항목의 `character.name`, `status_message`, `profile_image`를 사용한다. 친구 홈에는 `friends[].current_activity`로 해당 시각에 진행 중인 일과를 표시한다. 현재 일과·프로필 이미지·마지막 메시지는 각각 `null`일 수 있다.
+`/signup/`에서 가입하거나 `/login/`에서 로그인한 뒤 `/home/#recommendations`에서 친구를 추가한다. 같은 브라우저에서 `GET /api/friends/`를 열어 `friends[].room_id`를 확인한다. 이 값이 채팅방 번호다. 채팅방 헤더에는 같은 항목의 `character.name`, `status_message`, `profile_image`를 사용한다. 채팅방은 `current_activity`로 해당 시각에 진행 중인 일과를 표시할 수 있다. 현재 일과·프로필 이미지·마지막 메시지는 각각 `null`일 수 있다.
 
 | 요청 | 성공 응답과 화면 동작 |
 |---|---|
@@ -11,9 +11,13 @@
 | `GET /api/friends/{room_id}/` | 이 친구의 먼저 연락받기 설정을 `{"proactive_enabled":false}` 형식으로 반환한다. |
 | `PATCH /api/friends/{room_id}/` | `{"proactive_enabled":true}` 또는 `false`를 보내면 저장된 설정을 반환한다. 기억 저장 동의는 별도로 관리한다. |
 | `DELETE /api/friends/{room_id}/` | 이 친구 관계와 대화·기억·예약을 삭제하고 본문 없이 `204`를 반환한다. 다시 친구로 추가하면 새로운 방 번호를 받는다. |
+| `GET /api/rooms/{room_id}/history/` | 현재 기록 버전 `history_revision`을 반환한다. |
+| `DELETE /api/rooms/{room_id}/history/` | `X-CSRFToken`과 확인한 버전을 `X-Chat-History-Revision`으로 전달한다. 같은 방과 설정을 유지하며 기록을 삭제하고 현재 버전을 반환한다. 같은 요청을 재시도해도 이후 버전의 메시지는 지워지지 않는다. |
 | `GET /api/rooms/{room_id}/messages/` | `200`. `{"messages": [], "has_more": false}` 형식. 기본 30개를 오래된 순서로 표시한다. 이전 페이지는 가장 작은 메시지 ID를 `before`에 넣어 요청한다. |
 | `POST /api/rooms/{room_id}/messages/` | `{"text":"뭐해?"}`를 보내면 `201`과 `{"id":41,"status":"sent","created_at":"2026-11-26T18:40:00+09:00"}`가 돌아온다. 보낸 본문과 반환된 ID로 내 말풍선을 표시한다. |
 | `POST /api/rooms/{room_id}/read/` | 사용자가 열린 방에서 본 상대 말풍선의 ID를 `{"through_id":42}`로 보낸다. 서버가 그 ID까지 받은 말풍선을 읽음 처리하고 남은 `unread_count`를 돌려준다. |
+
+기록 조회에도 `history_revision`이 포함된다. 메시지 전송 시 이 값을 `X-Chat-History-Revision` 헤더에 담는다. 삭제 이전 버전으로 전송하면 서버가 `409`와 현재 버전을 반환한다. 이때 클라이언트는 최신 기록을 다시 읽는다. 삭제가 완료되면 같은 방의 열린 탭에 `history.cleared` 이벤트가 전달된다.
 
 일반 메시지는 계정당 한국 시간 하루 30건까지 보낼 수 있다. 운영 설정은 `WASSUP_CHAT_DAILY_LIMIT`이며, 초과하면 `429`와 자정까지의 초 단위 `Retry-After`가 돌아온다. 같은 전송 번호를 재시도하면 기존 결과를 돌려준다.
 

@@ -39,9 +39,21 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if not user.is_authenticated or user.pk != self.scope['user'].pk:
             await self.close(code=4401)
             return
+        room_id = self.scope['url_route']['kwargs']['room_id']
+        revision = message.get('history_revision', 0)
+        current = await self.history_revision(user.pk, room_id)
+        if current is None:
+            await self.close(code=4404)
+            return
+        if revision != current:
+            return
         for event in message['events']:
-            await self.send_json(event)
+            await self.send_json({**event, 'history_revision': revision} if revision else event)
 
     @database_sync_to_async
     def user_owns_room(self, user_id, room_id):
         return Friendship.objects.filter(pk=room_id, user_id=user_id).exists()
+
+    @database_sync_to_async
+    def history_revision(self, user_id, room_id):
+        return Friendship.objects.filter(pk=room_id, user_id=user_id).values_list('history_revision', flat=True).first()

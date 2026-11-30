@@ -4,7 +4,8 @@ import type { MouseEvent, ReactNode } from 'react'
 import { ArrowUpRight, ChevronDown, Images, MessageCircle, Settings2 } from 'lucide-react'
 import { getProfile } from './chat'
 import type { Profile } from './chat'
-import { FriendIdentity, PostPhoto } from './SocialMedia'
+import FriendPortrait from './FriendPortrait'
+import { PostPhoto } from './SocialMedia'
 import PreviousPost from './PreviousPost'
 import ProfilePhotoHistory from './ProfilePhotoHistory'
 import PostLike from './PostLike'
@@ -58,16 +59,18 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
         <div className="profile-post-text">
           <div className="profile-post-meta"><time dateTime={post.published_at}>{published.format(new Date(post.published_at))}</time>
             {post.photo.ai_generated && <small>AI 생성 사진</small>}</div>
-          <p>{post.caption}</p>
+          <p className="profile-post-caption">{post.caption}</p>
           <div className="profile-post-actions">
             <PostLike post={post}/>
             <ReplyToPost id={post.id} name={profile.name} onClick={event => {
               if (onQuote && isPlainClick(event)) { event.preventDefault(); onQuote(post) }
             }}/>
-            <a href={`/feed/#post-${post.id}`}>피드에서 보기 <ArrowUpRight size={13}/></a>
           </div>
         </div>
-        {post.previous_post && <PreviousPost key={post.version} id={post.id} version={post.version}/>}
+        <div className="profile-post-footer">
+          <a href={`/feed/#post-${post.id}`}>피드에서 보기 <ArrowUpRight size={13} aria-hidden="true"/></a>
+          {post.previous_post && <PreviousPost key={post.version} id={post.id} version={post.version}/>}
+        </div>
       </article>
     ))}</div>
     {error && <p className="profile-error" role="alert">{error}</p>}
@@ -78,25 +81,26 @@ function Album({ profile, onQuote }: Pick<ProfileProps, 'profile' | 'onQuote'>) 
 }
 
 export default function ProfileBody({ profile, onChat, onQuote, children }: ProfileProps) {
-  const [failedCover, setFailedCover] = useState<string | null>(null)
   return <div className="ws-profile">
     <section className="profile-hero" aria-label={profile.name+' 프로필'}>
-      <div className="profile-cover" aria-hidden="true">
-        {profile.background_image && failedCover !== profile.background_image &&
-          <img src={profile.background_image} alt="" onError={() => setFailedCover(profile.background_image ?? null)}/>}
+      {profile.background_image && <PostPhoto key={profile.background_image} className="profile-cover"
+        src={profile.background_image} alt={profile.name + ' 배경 사진'} revealOnLoad/>}
+      <div className="profile-hero-body">
+        <div className="profile-portrait">
+          <FriendPortrait person={profile}/>
+          <ProfilePhotoHistory key={profile.id} name={profile.name} photos={profile.profile_photos ?? []}
+            url={profile.profile_images_url}/>
+        </div>
+        <div className="profile-identity">
+          <span className="profile-kind">AI 친구</span>
+          <h1 className="profile-name">{profile.name}</h1>
+          {profile.status_message && <p>{profile.status_message}</p>}
+          {profile.current_activity && <span className="profile-activity"><i aria-hidden="true"/><span className="sr-only">현재 활동 </span>{profile.current_activity}</span>}
+          <a className="profile-chat" href={`/chat/${profile.room_id}/`} onClick={event => {
+            if (onChat && isPlainClick(event)) { event.preventDefault(); onChat() }
+          }}><MessageCircle size={17} aria-hidden="true"/>대화하기<ArrowUpRight size={16} aria-hidden="true"/></a>
+        </div>
       </div>
-      <h1 className="profile-name" aria-label={profile.name}>
-        <FriendIdentity person={profile} className="profile-identity" detail={<span className="profile-kind">AI 친구</span>}/>
-      </h1>
-      <ProfilePhotoHistory key={profile.id} name={profile.name} photos={profile.profile_photos ?? []}
-        url={profile.profile_images_url}/>
-      <div className="profile-intro">
-        {profile.status_message && <p>{profile.status_message}</p>}
-        {profile.current_activity && <span className="profile-activity"><i aria-hidden="true"/><span className="sr-only">현재 활동 </span>{profile.current_activity}</span>}
-      </div>
-      <a className="profile-chat" href={`/chat/${profile.room_id}/`} onClick={event => {
-        if (onChat && isPlainClick(event)) { event.preventDefault(); onChat() }
-      }}><MessageCircle size={17}/>대화하기<ArrowUpRight size={16}/></a>
     </section>
     {children && <details className="profile-settings">
       <summary><Settings2 size={16} aria-hidden="true"/>대화 설정과 기억<ChevronDown size={16} aria-hidden="true"/></summary>

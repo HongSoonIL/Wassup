@@ -90,7 +90,7 @@ class ProactiveTests(ProactiveFixtures, TestCase):
             publish.assert_called_once_with(self.room.pk, [{'type': 'message.new', 'message': {
                 'id': message.pk, 'sender': 'character', 'source_post': None, 'kind': 'text', 'text': TEXT,
                 'status': 'sent', 'created_at': '2026-11-24T12:00:00+09:00', 'read_at': None,
-            }}])
+            }}], history_revision=0)
             context = generate.call_args.args[0]
             self.assertEqual(set(context), {'name', 'persona', 'activity', 'schedule', 'event_date', 'recent'})
             self.assertEqual(context['persona']['speech_rules'], '짧게')

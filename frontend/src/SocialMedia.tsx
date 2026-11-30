@@ -110,13 +110,16 @@ export function PhotoViewerProvider({ children, resolvePhoto, loading = false }:
   </PhotoContext.Provider>
 }
 
-export function PostPhoto({ src, alt, className = '', label, viewerKey }: Photo & {
-  className?: string; label?: string; viewerKey?: string
+export function PostPhoto({ src, alt, className = '', label, viewerKey, revealOnLoad = false }: Photo & {
+  className?: string; label?: string; viewerKey?: string; revealOnLoad?: boolean
 }) {
   const open = useContext(PhotoContext)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
   const failed = failedSrc === src
+  if (revealOnLoad && failed) return null
   return <button className={'ws-post-photo ' + className} type="button" aria-haspopup={failed ? undefined : 'dialog'}
+    hidden={revealOnLoad && loadedSrc !== src}
     aria-label={failed ? '사진 다시 불러오기' : label || (alt ? alt + ' · 사진 확대' : '사진 확대')}
     onClick={event => {
       if (failed) setFailedSrc(null)
@@ -124,6 +127,7 @@ export function PostPhoto({ src, alt, className = '', label, viewerKey }: Photo 
       else open?.(viewerKey ? { key: viewerKey } : { src, alt }, event.currentTarget)
     }}>
     {failed ? <span className="ws-photo-retry" title="사진 다시 불러오기"><ImageOff size={20} aria-hidden="true"/></span>
-      : <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailedSrc(src)}/>}
+      : <img src={src} alt={alt} loading={revealOnLoad ? 'eager' : 'lazy'} decoding="async"
+          onLoad={revealOnLoad ? () => setLoadedSrc(src) : undefined} onError={() => setFailedSrc(src)}/>}
   </button>
 }

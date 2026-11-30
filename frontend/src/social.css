@@ -47,7 +47,6 @@ button.ws-viewer-close {
   color: white; background: #343832; border: 1px solid #50574e;
 }
 .ws-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-html:has(dialog.ws-viewer[open]) { overflow: hidden; }
 @keyframes ws-photo-in { from { opacity: .2; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   :root { --ws-enter: 0ms; --ws-overlay: 0ms; }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import SupportContacts from './SupportContacts'
-import { deleteFriend, getFriendSettings, RequestError, updateFriendSettings } from './chat'
+import { deleteFriend, deleteRoomHistory, getFriendSettings, getRoomHistoryRevision, RequestError, updateFriendSettings } from './chat'
 import './room-settings.css'
 
 function reportError(error: unknown, show: (message: string) => void) {
@@ -19,8 +19,12 @@ export default function RoomSettings({ room, name }: { room: number; name: strin
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [deleteError, setDeleteError] = useState('')
+  const [action, setAction] = useState<'history' | 'friend'>('friend')
+  const [revision, setRevision] = useState<number | null>(null)
+  const [notice, setNotice] = useState('')
   const confirmation = useRef<HTMLDialogElement>(null)
-  const removeButton = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const opened = useRef(0)
   const titleId = useId()
   const descriptionId = useId()
   const deleteTitleId = useId()
@@ -52,13 +56,40 @@ export default function RoomSettings({ room, name }: { room: number; name: strin
     setDeleting(true)
     setDeleteError('')
     try {
-      await deleteFriend(room)
-      window.location.replace('/home/')
+      if (action === 'history' && revision !== null) {
+        await deleteRoomHistory(room, revision)
+        confirmation.current?.close()
+        setNotice('대화 기록을 삭제했어요.')
+      } else if (action === 'friend') {
+        await deleteFriend(room)
+        window.location.replace('/home/')
+      }
     } catch (error) {
       reportError(error, setDeleteError)
+    } finally {
       setDeleting(false)
     }
   }
+
+  function openConfirmation(next: 'history' | 'friend', button: HTMLButtonElement) {
+    trigger.current = button
+    setAction(next)
+    setDeleteError('')
+    setNotice('')
+    setRevision(null)
+    confirmation.current?.showModal()
+    const request = ++opened.current
+    if (next === 'history') {
+      getRoomHistoryRevision(room)
+        .then(data => { if (request === opened.current && confirmation.current?.open) setRevision(data.history_revision) })
+        .catch(error => {
+          if (request === opened.current && confirmation.current?.open) reportError(error, setDeleteError)
+        })
+    }
+  }
+
+  const history = action === 'history'
+  const canConfirm = !deleting && (!history || revision !== null)
 
   return <section className="room-settings" aria-labelledby={titleId}>
     <h2 id={titleId}><Settings2 size={18} aria-hidden="true"/>대화 설정</h2>
@@ -79,26 +110,31 @@ export default function RoomSettings({ room, name }: { room: number; name: strin
     {error && <p role="alert" className="room-settings-error">{error} {enabled === null &&
       <button type="button" onClick={() => setAttempt(value => value + 1)}>다시 시도</button>}
     </p>}
-    <button ref={removeButton} type="button" className="room-delete" disabled={saving} onClick={() => {
-      setDeleteError('')
-      confirmation.current?.showModal()
-    }}>친구 삭제</button>
+    <div className="room-delete-buttons">
+      <button type="button" className="room-delete" disabled={saving}
+        onClick={event => openConfirmation('history', event.currentTarget)}>대화 기록 삭제</button>
+      <button type="button" className="room-delete" disabled={saving}
+        onClick={event => openConfirmation('friend', event.currentTarget)}>친구 삭제</button>
+    </div>
+    {notice && <p role="status">{notice}</p>}
     <dialog ref={confirmation} className="room-delete-dialog" aria-labelledby={deleteTitleId}
       aria-describedby={deleteDescriptionId} onCancel={event => {
         event.stopPropagation()
         if (deleting) event.preventDefault()
-      }} onClose={() => removeButton.current?.focus()}>
-      <h2 id={deleteTitleId}>친구 목록에서 {name} 삭제</h2>
-      <p id={deleteDescriptionId}>이 친구와의 대화 내역, 저장된 기억, 대화 설정, 발송 대기 중인 메시지가 영구적으로 삭제돼요.
-        다시 친구로 추가하면 새 대화가 시작돼요.</p>
+      }} onClose={() => trigger.current?.focus()}>
+      <h2 id={deleteTitleId}>{history ? `${name} 대화 기록 삭제` : `친구 목록에서 ${name} 삭제`}</h2>
+      <p id={deleteDescriptionId}>{history
+        ? '이 방의 모든 메시지와 주고받은 사진, 대화에서 저장한 기억이 영구적으로 삭제돼요. 발송 대기 중인 답장도 취소되며, 삭제한 기록은 복구할 수 없어요. 친구 관계와 대화 설정은 유지돼요.'
+        : '이 친구와의 대화 내역, 저장된 기억, 대화 설정, 발송 대기 중인 메시지가 영구적으로 삭제돼요. 다시 친구로 추가하면 새 대화가 시작돼요.'}</p>
       {deleteError && <p className="room-settings-error" role="alert">{deleteError}</p>}
+      {history && revision === null && !deleteError && <p role="status">삭제할 대화 기록을 확인하는 중…</p>}
       <div className="room-delete-actions">
         <button autoFocus type="button" aria-disabled={deleting} onClick={() => {
           if (!deleting) confirmation.current?.close()
         }}>취소</button>
-        <button className="room-delete-confirm" type="button" aria-disabled={deleting} onClick={() => {
-          if (!deleting) void remove()
-        }}>{deleting ? '삭제 중…' : '친구 삭제'}</button>
+        <button className="room-delete-confirm" type="button" aria-disabled={!canConfirm} onClick={() => {
+          if (canConfirm) void remove()
+        }}>{deleting ? '삭제 중…' : history ? '대화 기록 삭제' : '친구 삭제'}</button>
       </div>
     </dialog>
   </section>

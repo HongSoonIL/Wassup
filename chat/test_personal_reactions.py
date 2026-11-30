@@ -159,6 +159,20 @@ class PersonalReactionTests(Fixtures, TestCase):
         self.assertFalse(replacement.messages.exists())
         self.assertFalse(ProactiveDelivery.objects.exists())
 
+    def test_history_clear_fences_an_old_post_in_that_room_only(self):
+        other, _ = self.friend('서윤')
+        claimed = personal_reactions._claim(self.post.pk, self.owner.pk, DAY)
+        self.client.force_login(self.owner)
+        with patch('chat.history.world_now', return_value=NOW):
+            response = self.client.delete(f'/api/rooms/{self.room.pk}/history/',
+                                          headers={'X-Chat-History-Revision': '0'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(personal_reactions._finish(claimed, (self.room.pk, '이전 게시물에 대한 답장')))
+        new_claim = personal_reactions._claim(self.post.pk, self.owner.pk, DAY)
+        self.assertEqual(set(new_claim.room_snapshots), {other.pk})
+        self.assertFalse(self.room.messages.exists())
+        self.assertEqual(personal_reactions._finish(new_claim, (other.pk, '커피 어땠어?')).room_id, other.pk)
+
     def test_new_question_about_friends_own_photo_does_not_open_personal_post(self):
         proactive.prepare_next_proactive()
         with patch('chat.replies.world_now', return_value=NOW + timedelta(seconds=1)):

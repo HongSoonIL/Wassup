@@ -2,7 +2,7 @@ import { EmptyState, RetryNotice, SectionTitle } from './PageParts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { ArrowRight, MessageCircle } from 'lucide-react'
-import { getFriends, messagePreview } from './chat'
+import { announceHistoryRevision, getFriends, knownHistoryRevision, messagePreview, onHistoryCleared } from './chat'
 import type { Friend, Message } from './chat'
 import { sampleFriend } from './preview'
 import { FriendIdentity } from './SocialMedia'
@@ -33,7 +33,13 @@ export function useInbox(demo: boolean) {
       try {
         const { friends } = await getFriends()
         if (active && requested === revision) {
-          setFriends(friends)
+          for (const friend of friends) announceHistoryRevision(friend.room_id, friend.history_revision ?? 0)
+          setFriends(current => friends.map(friend => {
+            const latest = knownHistoryRevision(friend.room_id)
+            if ((friend.history_revision ?? 0) >= latest) return friend
+            return current?.find(item => item.room_id === friend.room_id && item.history_revision === latest)
+              ?? { ...friend, history_revision: latest, last_message: null, unread_count: 0 }
+          }))
           setError('')
         }
       } catch (error) {
@@ -52,6 +58,12 @@ export function useInbox(demo: boolean) {
       revision++
       void load()
     }
+    const unsubscribe = onHistoryCleared((room, next) => {
+      setFriends(current => current?.map(friend => friend.room_id === room && (friend.history_revision ?? 0) < next
+        ? { ...friend, history_revision: next, last_message: null, unread_count: 0 } : friend)
+        .sort((a, b) => (b.last_message?.id ?? 0) - (a.last_message?.id ?? 0)) ?? null)
+      refresh.current()
+    })
     void load()
     const timer = window.setInterval(() => { if (!loading) void load() }, 3000)
     const restored = (event: PageTransitionEvent) => { if (event.persisted) void load() }
@@ -61,6 +73,7 @@ export function useInbox(demo: boolean) {
     document.addEventListener('visibilitychange', resume)
     return () => {
       active = false
+      unsubscribe()
       clearInterval(timer)
       window.removeEventListener('pageshow', restored)
       window.removeEventListener('online', resume)
@@ -97,7 +110,7 @@ export function InboxList({ friends, error, retry, room, demo = false, onSelect 
     <div className="side-heading"><SectionTitle id="conversation-list-title">대화</SectionTitle></div>
     {error && <RetryNotice className="inbox-notice" onRetry={retry}>{error}</RetryNotice>}
     {friends === null && !error && <p className="inbox-notice" role="status">대화 목록을 불러오는 중…</p>}
-    {friends?.length === 0 && <EmptyState action={<a className="people-secondary" href="/discover/">첫 친구 만나기 <ArrowRight size={16}/></a>}>아직 대화할 친구가 없어요.</EmptyState>}
+    {friends?.length === 0 && <EmptyState action={<a className="people-secondary" href="/home/#recommendations">첫 친구 만나기 <ArrowRight size={16}/></a>}>아직 대화할 친구가 없어요.</EmptyState>}
     {Boolean(friends?.length) && <nav aria-label="채팅방">{friends?.map(friend => {
       const selected = room === friend.room_id
       const last = friend.last_message

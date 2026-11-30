@@ -87,7 +87,7 @@ def _finish(room_id, day, snapshot, text):
     message = Message.objects.create(room=room, sender=Message.Sender.CHARACTER, text=text, created_at=now)
     live.update(token=None, lease_until=None, sent_at=now)
     event = {'type': 'message.new', 'message': message_json(message, now=now)}
-    transaction.on_commit(lambda: publish_room_events(room_id, [event]), robust=True)
+    transaction.on_commit(lambda: publish_room_events(room_id, [event], history_revision=room.history_revision), robust=True)
     return message
 
 

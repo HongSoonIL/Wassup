@@ -46,5 +46,5 @@ export function usePageData<T>(load: () => Promise<T>, { pollMs, enabled = true 
     }
   }, [load, pollMs, enabled, attempt])
 
-  return { data, error, retry }
+  return { data, setData, error, retry }
 }

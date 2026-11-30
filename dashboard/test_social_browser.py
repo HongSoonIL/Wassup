@@ -19,6 +19,73 @@ from world.models import BUNDLED_PORTRAITS, Character, FeedPost, PostPhoto, Prof
 
 @skipUnless(os.environ.get('WASSUP_BROWSER_TESTS') == '1', 'Opt-in production frontend test')
 class SocialBrowserTests(StaticLiveServerTestCase):
+    def test_unified_directory_legacy_link_and_add_retry(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        self.assertTrue((settings.FRONTEND_ASSETS / 'chat.js').is_file(), 'Run pnpm build in frontend first')
+        user = get_user_model().objects.create_user('directory-browser')
+        self.client.force_login(user)
+        artist = Character.objects.create(name='서윤', age=22)
+        barista = Character.objects.create(name='도현', age=23, status_message='긴 상태 메시지 ' * 6)
+        Friendship.objects.create(user=get_user_model().objects.create_user('other'), character=artist)
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={'width': 390, 'height': 844})
+            cookie = settings.SESSION_COOKIE_NAME
+            context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value, 'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + '/feed/')
+            page.get_by_role('link', name='첫 친구 만나기').click()
+            expect(page).to_have_url(self.live_server_url + '/home/#recommendations')
+            mine = page.get_by_role('region', name='내 친구')
+            recommended = page.get_by_role('region', name='추천 친구')
+            expect(recommended).to_be_focused()
+            expect(mine).to_contain_text('아직 추가한 친구가 없어요.')
+            page.go_back()
+            expect(page).to_have_url(self.live_server_url + '/feed/')
+            page.route('**/api/characters/', lambda route: route.abort(), times=1)
+            page.goto(self.live_server_url + '/discover/')
+            expect(page).to_have_url(self.live_server_url + '/home/#recommendations')
+            expect(page.get_by_role('alert')).to_be_visible()
+            page.get_by_role('button', name='다시 시도').click()
+            expect(recommended).to_be_focused()
+            self.assertEqual(page.request.get(f'{self.live_server_url}/people/{artist.pk}/').status, 404)
+
+            add = recommended.get_by_role('button', name='서윤 친구 추가')
+            submissions = []
+
+            def add_request(route):
+                if route.request.method != 'POST':
+                    route.continue_()
+                    return
+                submissions.append(route.request.post_data_json['character_id'])
+                if len(submissions) == 1:
+                    route.fulfill(status=503, json={'detail': '잠시 후 다시 시도해 주세요.'})
+                else:
+                    route.continue_()
+
+            page.route('**/api/friends/', add_request)
+            add.evaluate('(button) => { button.click(); button.click() }')
+            expect(recommended.get_by_role('alert')).to_be_visible()
+            expect(add).to_be_enabled()
+            self.assertEqual(submissions, [artist.pk])
+            add.click()
+            profile = mine.get_by_role('link', name='서윤 프로필 보기')
+            expect(profile).to_be_focused()
+            expect(add).to_have_count(0)
+            expect(recommended.get_by_role('button', name='도현 친구 추가')).to_be_visible()
+            profile.click()
+            expect(page).to_have_url(f'{self.live_server_url}/people/{artist.pk}/')
+            page.go_back()
+            expect(page).to_have_url(self.live_server_url + '/home/#recommendations')
+            recommended.get_by_role('button', name='도현 친구 추가').click()
+            expect(recommended).to_contain_text('지금은 추천할 새 친구가 없어요.')
+            expect(mine.get_by_role('link')).to_have_count(2)
+            self.assertEqual(submissions, [artist.pk, artist.pk, barista.pk])
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+            browser.close()
+
     def test_likes_portraits_and_responsive_profile_covers(self):
         from playwright.sync_api import expect, sync_playwright
 
@@ -94,19 +161,30 @@ class SocialBrowserTests(StaticLiveServerTestCase):
                         page.goto(f'{self.live_server_url}/people/{person.pk}/')
                         hero = page.locator('.profile-hero')
                         cover_element = hero.locator('.profile-cover')
-                        expect(cover_element).to_be_visible()
                         if person == artist:
-                            page.wait_for_function('document.querySelector(".profile-cover img")?.naturalWidth > 0')
+                            expect(cover_element).to_be_visible()
+                            box = cover_element.bounding_box()
+                            chat_box = hero.get_by_role('link', name='대화하기').bounding_box()
+                            self.assertGreaterEqual(chat_box['y'], box['y'] + box['height'])
                         else:
-                            expect(cover_element.locator('img')).to_have_count(0)
-                            self.assertIn('gradient', cover_element.evaluate('(el) => getComputedStyle(el).backgroundImage'))
-                        box = cover_element.bounding_box()
+                            expect(cover_element).to_have_count(0)
                         chat_box = hero.get_by_role('link', name='대화하기').bounding_box()
-                        self.assertGreaterEqual(chat_box['y'], box['y'] + box['height'])
                         self.assertLessEqual(chat_box['x'] + chat_box['width'], width)
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
             page.get_by_role('button', name='도현 프로필 사진 보기, 1장').click()
             gallery = page.get_by_role('dialog', name='도현의 프로필 사진')
             expect(gallery.get_by_role('img', name='도현의 현재 프로필 사진')).to_be_visible()
             expect(gallery.get_by_role('button', name='더 이전 사진')).to_be_disabled()
+            page.goto(f'{self.live_server_url}/people/{artist.pk}/')
+            cover_button = page.get_by_role('button', name='서윤 배경 사진 · 사진 확대')
+            cover_button.click()
+            cover_dialog = page.get_by_role('dialog', name='사진 원본')
+            expect(cover_dialog.get_by_role('img', name='서윤 배경 사진')).to_be_visible()
+            page.go_back()
+            expect(cover_dialog).not_to_be_visible()
+            expect(cover_button).to_be_focused()
+            page.route(f'**/api/characters/{artist.pk}/background/', lambda route: route.abort(), times=1)
+            page.reload()
+            expect(page.locator('.profile-hero')).to_be_visible()
+            expect(page.locator('.profile-cover')).to_have_count(0)
             browser.close()

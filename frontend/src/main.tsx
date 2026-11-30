@@ -14,6 +14,7 @@ import FriendPortrait from './FriendPortrait'
 import FriendsPage from './FriendsPage'
 import { InboxList, InboxPlaceholder, useInbox } from './Inbox'
 import ProfileBody, { isPlainClick } from './ProfileBody'
+import ProfileDialog from './ProfileDialog'
 import { FriendIdentity, PhotoViewerProvider, PostPhoto } from './SocialMedia'
 import { PhotoPicker, PhotoPreview, usePhotoDraft } from './PhotoDraft'
 import UserNav from './UserNav'
@@ -101,7 +102,34 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
     if (animate && !covered && !document.hidden) fresh.current.push(...ids)
   }, [])
   const { friends, updatePreview, updateUnread } = inbox
-  const { messages, ready, more, activity, typing, loadError, retry, send, loadOlder } = useChatRoom(room, demo, onArrival, updatePreview)
+  const { messages, ready, more, activity, typing, loadError, historyRevision, currentHistoryRevision,
+    retry, send, loadOlder } = useChatRoom(room, demo, onArrival, updatePreview)
+  const previousHistory = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (historyRevision === null || previousHistory.current === historyRevision) return
+    const initialized = previousHistory.current !== null
+    previousHistory.current = historyRevision
+    if (!initialized) return
+    quoteRevision.current++
+    albumQuote.current = null
+    updateQuoteUrl(null)
+    setQuote(null)
+    setDraft('')
+    photoDraft.clear()
+    draftRequest.complete()
+    setSendError('')
+    lock.current = false
+    setBusy(false)
+    setPageError('')
+    pagingLock.current = false
+    setPaging(false)
+    reading.current = false
+    setReadThrough(0)
+    fresh.current = []
+    prepend.current = null
+    pin.current = true
+    setNewBelow(false)
+  }, [historyRevision])
   const friend = friends?.find(item => item.room_id === room)
   const character = friend?.character
   const characterId = character?.id
@@ -145,12 +173,14 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
     const acknowledge = () => {
       if (document.hidden || !document.hasFocus() || overlayOpen() || reading.current || !visible.size) return
       const through = Math.max(...visible)
+      const requested = currentHistoryRevision()
       reading.current = true
       markRead(room, through).then(({ unread_count }) => {
+        if (requested !== currentHistoryRevision()) return
         setReadThrough(through)
         updateUnread(room, unread_count)
       }).catch(() => { /* A later observation or room refresh can retry. */ })
-        .finally(() => { reading.current = false })
+        .finally(() => { if (requested === currentHistoryRevision()) reading.current = false })
     }
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -187,6 +217,7 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
 
   async function older() {
     if (pagingLock.current || !messages.length) return
+    const requested = currentHistoryRevision()
     pagingLock.current = true
     setPaging(true)
     setPageError('')
@@ -195,8 +226,11 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
         const node = scroll.current?.querySelector<HTMLElement>('[data-message-id]')
         if (node && !overlayOpen()) prepend.current = { node, top: node.getBoundingClientRect().top }
       })
-    } catch (error) { setPageError((error as Error).message) }
-    finally { pagingLock.current = false; setPaging(false) }
+    } catch (error) {
+      if (requested === currentHistoryRevision()) setPageError((error as Error).message)
+    } finally {
+      if (requested === currentHistoryRevision()) { pagingLock.current = false; setPaging(false) }
+    }
   }
 
   function clearQuote() {
@@ -214,19 +248,24 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
     setBusy(true)
     setSendError('')
     const revision = quoteRevision.current
+    const requested = currentHistoryRevision()
     try {
       await send(text, quote, draftRequest.key(), photo)
+      if (requested !== currentHistoryRevision()) return
       draftRequest.complete()
       if (!mounted.current) return
       if (revision === quoteRevision.current && quote) clearQuote()
       photoDraft.clear()
       setDraft(value => value === draft ? '' : value)
     } catch (error) {
+      if (requested !== currentHistoryRevision()) return
       if (revision === quoteRevision.current && quote && error instanceof RequestError && error.status === 404) {
         setQuote({ status: 'unavailable' })
       }
       setSendError((error as Error).message)
-    } finally { lock.current = false; setBusy(false) }
+    } finally {
+      if (requested === currentHistoryRevision()) { lock.current = false; setBusy(false) }
+    }
   }
 
   function openProfile(trigger: HTMLElement) {
@@ -393,10 +432,8 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
         </form>
       </footer>
     </section>
-    <dialog className="chat-profile-dialog" aria-label={name + ' 프로필'} ref={dialog}
-      onCancel={e => { e.preventDefault(); closeProfile() }}>
+    <ProfileDialog dialog={dialog} label={name + ' 프로필'} onDismiss={closeProfile}>
       {profileOpen && <>
-        <header className="chat-profile-bar"><h2>친구 프로필</h2><button autoFocus className="icon-button" aria-label="닫기" onClick={closeProfile}><X size={21}/></button></header>
         {displayedProfile ? <ProfileBody profile={displayedProfile} onChat={closeProfile} onQuote={choosePost}>
           {!demo && <>
             <RoomSettings room={room} name={name}/>
@@ -406,7 +443,7 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
           ? <RetryNotice className="profile-load" onRetry={() => setProfileAttempt(n => n + 1)}>{profileError}</RetryNotice>
           : <p className="profile-load" role="status">프로필을 불러오는 중…</p>}
       </>}
-    </dialog>
+    </ProfileDialog>
   </PhotoViewerProvider>
 }
 

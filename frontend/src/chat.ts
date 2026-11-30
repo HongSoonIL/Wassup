@@ -56,12 +56,44 @@ export function messagePreview(message: Message | null | undefined, empty: strin
 }
 export type Friend = {
   room_id: number
+  history_revision?: number
   character: { id: number; name: string; profile_image: string | null; status_message: string }
   last_message: Message | null
   unread_count: number
 }
-export type History = { messages: Message[]; has_more: boolean; typing_until?: string | null; current_activity?: string | null }
+export type History = { messages: Message[]; has_more: boolean; history_revision: number; typing_until?: string | null; current_activity?: string | null }
 export type FriendSettings = { proactive_enabled: boolean }
+type HistoryRevision = { history_revision: number }
+
+const revisions = new Map<number, number>()
+const historyChanges = new EventTarget()
+const historyChannel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('wassup-chat-history')
+
+function observeHistoryRevision(room: number, revision: number) {
+  if (!Number.isSafeInteger(room) || !Number.isSafeInteger(revision) || revision <= (revisions.get(room) ?? 0)) return false
+  revisions.set(room, revision)
+  historyChanges.dispatchEvent(new CustomEvent('cleared', { detail: { room, revision } }))
+  return true
+}
+
+historyChannel?.addEventListener('message', ({ data }) => observeHistoryRevision(data?.room, data?.revision))
+
+export function knownHistoryRevision(room: number) {
+  return revisions.get(room) ?? 0
+}
+
+export function announceHistoryRevision(room: number, revision: number) {
+  if (observeHistoryRevision(room, revision)) historyChannel?.postMessage({ room, revision })
+}
+
+export function onHistoryCleared(callback: (room: number, revision: number) => void) {
+  const listener = (event: Event) => {
+    const { room, revision } = (event as CustomEvent).detail
+    callback(room, revision)
+  }
+  historyChanges.addEventListener('cleared', listener)
+  return () => historyChanges.removeEventListener('cleared', listener)
+}
 
 export function returnToLogin() {
   const next = window.location.pathname + window.location.search
@@ -69,7 +101,7 @@ export function returnToLogin() {
 }
 
 export class RequestError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public historyRevision?: number) {
     super(message)
   }
 }
@@ -84,7 +116,7 @@ export async function apiResponse(url: string, init?: RequestInit) {
   if (res.status === 401) returnToLogin()
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new RequestError(res.status, body?.detail || '연결을 확인하고 다시 시도해 주세요.')
+    throw new RequestError(res.status, body?.detail || '연결을 확인하고 다시 시도해 주세요.', body?.history_revision)
   }
   return res
 }
@@ -120,6 +152,18 @@ export async function deleteFriend(room: number) {
   })
 }
 
+export function getRoomHistoryRevision(room: number) {
+  return request<HistoryRevision>(`/api/rooms/${room}/history/`)
+}
+
+export async function deleteRoomHistory(room: number, revision: number) {
+  const cleared = await request<HistoryRevision>(`/api/rooms/${room}/history/`, {
+    method: 'DELETE',
+    headers: { 'X-CSRFToken': csrfToken(), 'X-Chat-History-Revision': String(revision) },
+  })
+  announceHistoryRevision(room, cleared.history_revision)
+}
+
 export function getFriends() {
   return request<{ friends: Friend[] }>('/api/friends/')
 }
@@ -146,12 +190,14 @@ export function markRead(room: number, through: number) {
   })
 }
 
-export async function sendMessage(room: number, text: string, quote: Quote | null, key: string, photo?: File) {
+export async function sendMessage(room: number, revision: number, text: string, quote: Quote | null, key: string, photo?: File) {
   const csrf = csrfToken()
   if (!csrf) throw new Error('세션을 확인한 뒤 새로고침해 주세요.')
   const source = quote?.status === 'available' && quote.kind !== 'personal' ? quote.id : undefined
   let body: FormData | string
-  const headers: Record<string, string> = { 'X-CSRFToken': csrf, 'Idempotency-Key': key }
+  const headers: Record<string, string> = {
+    'X-CSRFToken': csrf, 'Idempotency-Key': key, 'X-Chat-History-Revision': String(revision),
+  }
   if (photo) {
     body = new FormData()
     body.set('text', text)

@@ -16,7 +16,7 @@
 .readiness-model-usage { margin-top: 18px; }
 .readiness-model-usage p { margin: 4px 0; word-break: keep-all; }
 .readiness-model-usage h3, .readiness-model-table { margin-top: 18px; }
-.readiness-model-table { overflow-x: auto; }
+.readiness-model-table { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 .readiness-model-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .readiness-model-table caption { text-align: start; font-size: 15px; font-weight: 700; padding-block: 0 8px; }
 .readiness-model-table th, .readiness-model-table td { border-top: 1px solid #dae0d5; padding: 8px; text-align: start; white-space: nowrap; }

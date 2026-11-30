@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
-import { csrfToken, request, RequestError } from './chat'
+import { announceHistoryRevision, csrfToken, getRoomHistoryRevision, onHistoryCleared, request, RequestError } from './chat'
 import './memory.css'
 
 type Memory = {
@@ -35,12 +35,45 @@ function MemorySettings({ room, name, id }: { room: number; name: string; id: st
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
   const [reload, setReload] = useState(0)
+  const epoch = useRef(0)
+
+  useEffect(() => {
+    const unsubscribe = onHistoryCleared(clearedRoom => {
+      if (clearedRoom !== room) return
+      epoch.current++
+      setSnapshot(null)
+      setAction(null)
+      setBusy(false)
+      setError('')
+      setStale(false)
+      setReload(value => value + 1)
+    })
+    let active = true
+    function checkHistory() {
+      if (document.hidden) return
+      void getRoomHistoryRevision(room).then(data => {
+        if (active) announceHistoryRevision(room, data.history_revision)
+      }).catch(() => { /* The next visible check will retry. */ })
+    }
+    checkHistory()
+    const timer = window.setInterval(checkHistory, 3000)
+    window.addEventListener('pageshow', checkHistory)
+    document.addEventListener('visibilitychange', checkHistory)
+    return () => {
+      active = false
+      unsubscribe()
+      clearInterval(timer)
+      window.removeEventListener('pageshow', checkHistory)
+      document.removeEventListener('visibilitychange', checkHistory)
+    }
+  }, [room])
 
   useEffect(() => {
     const controller = new AbortController()
+    const requested = epoch.current
     request<Snapshot>(url, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setSnapshot(data) })
-      .catch(err => { if (!controller.signal.aborted) setError(err.message) })
+      .then(data => { if (!controller.signal.aborted && requested === epoch.current) setSnapshot(data) })
+      .catch(err => { if (!controller.signal.aborted && requested === epoch.current) setError(err.message) })
     return () => controller.abort()
   }, [url, reload])
 
@@ -57,18 +90,22 @@ function MemorySettings({ room, name, id }: { room: number; name: string; id: st
     if (!snapshot || busy || stale) return
     setBusy(true)
     setError('')
+    const requested = epoch.current
     try {
       const next = await request<Snapshot>(url + path, {
         method, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
         body: JSON.stringify({ ...fields, expected_revision: snapshot.revision }),
       })
-      setSnapshot(next)
-      setAction(null)
+      if (requested === epoch.current) {
+        setSnapshot(next)
+        setAction(null)
+      }
     } catch (err) {
+      if (requested !== epoch.current) return
       if (err instanceof RequestError && err.status === 409) setStale(true)
       setError((err as Error).message)
     } finally {
-      setBusy(false)
+      if (requested === epoch.current) setBusy(false)
     }
   }
 

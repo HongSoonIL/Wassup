@@ -45,7 +45,7 @@ class StudioAccessTests(TestCase):
         self.assertContains(self.client.get('/feed/'), '<title>피드 · wassup</title>')
         for url in ('/feed/', '/home/', '/messages/', '/discover/'):
             with self.subTest(url=url):
-                response = self.client.get(url)
+                response = self.client.get(url, follow=True)
                 self.assertNotContains(response, 'data-can-publish')
                 self.assertNotContains(response, '스튜디오 메뉴')
                 self.assertNotContains(response, 'studio-header')

@@ -83,6 +83,8 @@ def signup(request):
 @login_required
 @ensure_csrf_cookie
 def friends_page(request, page, character_id=None):
+    if page == 'discover':
+        return redirect(reverse('home') + '#recommendations')
     if character_id is not None:
         get_object_or_404(request.user.friendships.only('pk'), character_id=character_id)
     context = {'page': page, 'character_id': character_id}

@@ -25,6 +25,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from accounts.private_photos import normalize_photo, private_photo_response
+from .history import HistoryChanged, clear_locked_room
 from .models import Friendship, Message, ReplyBubble, ReplyPlan
 from world.clock import active_slot_value, routine_at, world_now
 from world.publication import published_posts
@@ -160,6 +161,7 @@ def friend_list(request):
         last = last_messages.get(room.last_message_id)
         friends.append({
             'room_id': room.id,
+            'history_revision': room.history_revision,
             'character': public_character_json(room.character),
             'current_activity': room.current_activity,
             'last_message': message_json(last) if last else None,
@@ -195,6 +197,42 @@ def friend_detail(request, room_id):
     return json_response({'proactive_enabled': room.proactive_enabled})
 
 
+@require_http_methods(['GET', 'DELETE'])
+@never_cache
+@ensure_csrf_cookie
+@login_required_json
+@transaction.atomic
+def room_history(request, room_id):
+    room = get_own_room(request, room_id, lock=request.method == 'DELETE')
+    if room is None:
+        return error(403, '내 채팅방이 아니에요.')
+    if request.method == 'GET':
+        return json_response({'history_revision': room.history_revision})
+    expected = history_revision_header(request, default=None)
+    if expected is None:
+        return error(400, '삭제할 대화 기록을 다시 확인해 주세요.')
+    if expected > room.history_revision:
+        return history_changed(room.history_revision)
+    if expected == room.history_revision:
+        clear_locked_room(room)
+    # A repeated request for an older revision cannot erase new messages.
+    return json_response({'history_revision': room.history_revision})
+
+
+def history_revision_header(request, *, default):
+    revision = request.headers.get('X-Chat-History-Revision')
+    if revision is None:
+        return default
+    if len(revision) <= 19 and revision.isascii() and revision.isdecimal() and int(revision) < 2**63:
+        return int(revision)
+    return None
+
+
+def history_changed(revision):
+    return json_response({'history_revision': revision, 'detail': '대화 기록이 삭제됐어요. 새 메시지를 작성해 주세요.'},
+                         status=409)
+
+
 @require_http_methods(['GET', 'POST'])
 @never_cache
 @ensure_csrf_cookie
@@ -206,7 +244,15 @@ def room_messages(request, room_id):
         return error(403, '내 채팅방이 아니에요.')
     if request.method == 'POST':
         return send_message(request, room)
-    return list_messages(request, room)
+    # Photo availability checks can involve storage I/O. Verify the snapshot's
+    # revision afterward so reads don't hold the room lock during that work.
+    for _ in range(2):
+        response = list_messages(request, room)
+        latest = get_object_or_404(Friendship.objects.only('history_revision'), pk=room.pk).history_revision
+        if latest == room.history_revision:
+            return response
+        room.history_revision = latest
+    return history_changed(latest)
 
 
 def send_message(request, room):
@@ -246,8 +292,16 @@ def send_message(request, room):
         except ValueError:
             return error(400, '메시지 전송 번호를 확인해 주세요.')
     try:
+        revision = history_revision_header(request, default=0)
+        if revision is None:
+            return error(400, '전송할 대화 기록을 다시 확인해 주세요.')
+        if revision != room.history_revision:
+            return history_changed(room.history_revision)
         photo = normalize_photo(upload) if upload is not None else None
-        message = accept_message(room.id, text, source_id, photo=photo, client_message_id=client_id)
+        message = accept_message(room.id, text, source_id, photo=photo, client_message_id=client_id,
+                                 history_revision=revision)
+    except HistoryChanged as exc:
+        return history_changed(exc.revision)
     except ValidationError as exc:
         return error(400, exc.messages[0])
     except Friendship.DoesNotExist:
@@ -300,7 +354,7 @@ def list_messages(request, room):
     has_more = len(page) > limit
     page = page[:limit]
     page.reverse()
-    data = {'messages': [message_json(m) for m in page], 'has_more': has_more}
+    data = {'messages': [message_json(m) for m in page], 'has_more': has_more, 'history_revision': room.history_revision}
     if before is None:
         now = world_now()
         expires = room.reply_plans.filter(status=ReplyPlan.Status.READY, typing_at__lte=now,
@@ -318,9 +372,11 @@ def list_messages(request, room):
 
 
 @require_POST
+@never_cache
 @login_required_json
+@transaction.atomic
 def read_received(request, room_id):
-    room = get_own_room(request, room_id)
+    room = get_own_room(request, room_id, lock=True)
     if room is None:
         return error(403, '내 채팅방이 아니에요.')
     try:

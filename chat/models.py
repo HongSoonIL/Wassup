@@ -22,6 +22,8 @@ class Friendship(models.Model):
     created_at = models.DateTimeField('친구 맺은 날', default=world_now)
     proactive_enabled = models.BooleanField(default=False, db_default=False)
     proactive_revision = models.PositiveBigIntegerField(default=0, db_default=0)
+    history_revision = models.PositiveBigIntegerField(default=0, db_default=0, editable=False)
+    history_cleared_at = models.DateTimeField(null=True, editable=False)
     support_until = models.DateTimeField(null=True, editable=False)
 
     class Meta:

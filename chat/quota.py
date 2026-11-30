@@ -15,8 +15,8 @@ class DailyLimitReached(Exception):
         self.retry_after = retry_after
 
 
-def count_send(user_id, now):
-    """Called inside message acceptance. Serialize sends from different rooms too."""
+def current_usage(user_id, now):
+    """Lock the account and initialize its counter while today's messages still exist."""
     today = now.astimezone(SEOUL).date()
     get_user_model().objects.select_for_update(no_key=True).only('pk').get(pk=user_id)
     usage = DailyChatUsage.objects.filter(pk=user_id).first()
@@ -29,8 +29,14 @@ def count_send(user_id, now):
         usage = DailyChatUsage(user_id=user_id, day=today, sent=prior)
     if usage.day != today:
         usage.day, usage.sent = today, 0
+    return usage
+
+
+def count_send(user_id, now):
+    """Called inside message acceptance. Serialize sends from different rooms too."""
+    usage = current_usage(user_id, now)
     if usage.sent >= settings.CHAT_DAILY_MESSAGE_LIMIT:
-        reset = datetime.combine(today + timedelta(days=1), time.min, tzinfo=SEOUL)
+        reset = datetime.combine(usage.day + timedelta(days=1), time.min, tzinfo=SEOUL)
         raise DailyLimitReached(max(1, ceil((reset - now).total_seconds())))
     usage.sent += 1
     usage.save()
