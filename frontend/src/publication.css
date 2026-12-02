@@ -118,6 +118,9 @@
 .pub-photo-status.generating {
   color: #775326;
 }
+.pub-photo-status.failed {
+  color: #812e20;
+}
 .pub-info .pub-copy {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

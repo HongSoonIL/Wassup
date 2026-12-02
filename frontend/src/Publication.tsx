@@ -495,6 +495,8 @@ function CandidateCard({
   const url = '/api/ops/weeks/' + week.id + '/posts/' + post.post_id + '/'
   const edit = () => onEdit({ post, revision: week.revision })
   const job = post.photo_job
+  // Publishing only fails when the stored photo cannot be read, even though its generation job finished.
+  const publishFailed = post.state === 'failed'
   return (
     <article className={'pub-card pub-candidate' + (editor ? ' pub-candidate-editing' : '')}>
       {!editor &&
@@ -521,8 +523,8 @@ function CandidateCard({
           <strong>{post.name}</strong>
           <span className={'pub-state ' + post.state}>{states[post.state]}</span>
         </div>
-        <div className={'pub-photo-status ' + job.state} role="status">
-          <span>사진 · {photoStates[job.state]}</span>
+        <div className={'pub-photo-status ' + (publishFailed ? 'failed' : job.state)} role="status">
+          <span>사진 · {publishFailed ? '읽을 수 없음' : photoStates[job.state]}</span>
           {job.detail && <p>{job.detail}</p>}
         </div>
         {editor ? (
