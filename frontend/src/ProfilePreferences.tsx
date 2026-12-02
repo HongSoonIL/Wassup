@@ -8,6 +8,8 @@ import './profile-preferences.css'
 const tags = ['커피', '음악', '산책', '영화', '음식', '운동']
 const maxItems = 5
 const maxText = 80
+// Count code points like the server does; the native maxLength counts UTF-16 units.
+const limitText = (text: string) => Array.from(text).slice(0, maxText).join('')
 const url = '/api/me/preferences/'
 const visibility = '저장한 취향은 모든 AI 친구가 나와 대화할 때 참고해요.'
 
@@ -221,8 +223,17 @@ export function PreferenceEditor({ initial }: { initial?: PreferenceSnapshot }) 
             </select>
             <label htmlFor="preference-text">한 줄 취향</label>
             <input id="preference-text" type="text" value={draft.item.text} aria-describedby="preference-text-limit"
-              onChange={event => setDraft({ ...draft, item: { ...draft.item, text: event.currentTarget.value } })}/>
-            <p id="preference-text-limit" className="me-preferences-note">태그와 한 줄 취향 중 하나만 입력해도 돼요. 한 줄 취향은 최대 {maxText}자예요.</p>
+              onChange={event => {
+                const value = event.currentTarget.value
+                // Trimming mid-composition breaks Korean input; compositionend fires onChange again.
+                const text = (event.nativeEvent as InputEvent).isComposing ? value : limitText(value)
+                setDraft({ ...draft, item: { ...draft.item, text: limitText(event.currentTarget.value) } })
+              }}
+              onCompositionEnd={event => {
+                const text = limitText(event.currentTarget.value)
+                if (text !== draft.item.text) setDraft({ ...draft, item: { ...draft.item, text } })
+              }}/>
+            <p id="preference-text-limit" className="me-preferences-note">태그와 한 줄 취향 중 하나만 입력해도 돼요. 한 줄 취향은 최대 {maxText}자예요. ({Array.from(draft.item.text).length}/{maxText})</p>
             {draft.index === -1
               ? <p className="me-preferences-error">다른 곳에서 이 항목이 바뀌었어요. 최신 목록에서 항목을 다시 선택해 주세요.</p>
               : duplicate && <p className="me-preferences-error">이미 저장한 태그예요. 목록에서 해당 항목을 선택해 주세요.</p>}
