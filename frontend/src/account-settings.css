@@ -8,6 +8,7 @@
 .account-settings .account-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .account-settings .me-form input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 18px; accent-color: #54741b; }
 .account-settings a { text-decoration: underline; text-underline-offset: 3px; }
+.account-settings .account-link { display: inline-flex; align-items: center; width: fit-content; min-height: 44px; }
 .account-delete { border-color: #c9887a; color: #812e20; }
 .account-notice { color: #36551f; }
 .account-recovery-code { margin-top: 20px; padding: 14px; overflow-wrap: anywhere; user-select: all; border: 1px solid #c9d1c2; border-radius: 10px; }

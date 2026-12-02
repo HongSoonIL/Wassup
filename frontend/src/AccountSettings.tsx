@@ -72,7 +72,8 @@ export default function AccountSettings({ username, settings }: { username: stri
       <SectionTitle id="account-data">AI 친구와 내 정보</SectionTitle>
       <p>도현과 서윤은 AI 친구예요. 가입은 만 18세부터 가능하며, 가입할 때 입력한 생년월일 중 연도만 저장해요.</p>
       <p>{settings.ai_notice}</p>
-      <p>친구별 대화 기억을 켜면 그 방에서 말한 일정이나 취향을 추출해 다음 대화에 사용해요. <a href="/me/?section=memories">친구별 기억 관리</a></p>
+      <p>친구별 대화 기억을 켜면 그 방에서 말한 일정이나 취향을 추출해 다음 대화에 사용해요.</p>
+      <a className="account-link" href="/me/?section=memories">친구별 기억 관리</a>
       <p>{settings.consent_date ? <>AI 안내 및 대화 저장 동의일 · <time dateTime={settings.consent_date}>{settings.consent_date}</time></>
         : '이 계정에는 가입 시 동의한 날짜가 기록되어 있지 않아요.'}</p>
     </section>
