@@ -23,7 +23,7 @@
 
 텍스트에서 직접적인 위기 표현을 감지하면 서버가 같은 트랜잭션에서 이전 답장과 후속 말풍선을 취소하고 안전 안내를 저장한다. 이때 `201` 본문에는 `status: "read"`, `read_at`, `immediate_reply`가 함께 온다. 안내 메시지는 `safety_notice: true`로 표시한다. 한도에 도달했거나 답장 워커가 멈췄을 때도 이 경로를 사용한다. HTTP·실시간 이벤트·기록에서 받은 같은 ID는 한 번만 표시한다.
 
-감지는 명시적 문구와 해당 방의 최근 안전 안내에 대한 후속 메시지를 대상으로 한다. 감지 여부와 무관하게 사용자는 친구 프로필의 대화 설정에서 한국의 긴급 연락처를 열 수 있다. 감지된 문답은 사용자의 채팅 내역에 남고 기억 추출, 일반 대화 프롬프트, 선톡에 전달되지 않는다. 후속 확인은 위험 표현 후 30분 동안 같은 방에서 이어지고, 사용자가 지금 안전하다고 명시하거나 다른 화제를 요청하면 안내를 마친다. 위급할 때 가까운 사람과 응급 서비스에 연결하는 문구는 [NIMH 위기 대응 지침](https://www.nimh.nih.gov/health/publications/5-action-steps-for-helping-someone-in-emotional-pain)과 [소방청 구급 안내](https://www.nfa.go.kr/nfa/safetyinfo/emergencyservice/emergencydeclarationbefore/)를 참고했다.
+감지는 명시적 문구와 해당 방의 최근 안전 안내에 대한 후속 메시지를 대상으로 한다. 감지 여부와 무관하게 사용자는 친구 프로필의 대화 설정에서 한국의 긴급 연락처를 열 수 있다. 감지된 문답은 사용자의 채팅 내역에 남고 기억 추출, 일반 대화 프롬프트, 선톡에 전달되지 않는다. 후속 확인은 위험 표현 후 30분 동안 같은 방에서 이어지고, 사용자가 지금 안전하다고 명시하거나 다른 화제를 요청하면 안내를 마친다. 반복되는 후속 안내에는 안내를 마치는 말('이제 안전해', '다른 얘기 하자')을 함께 적고, 따옴표째 보내도 인식한다. 위급할 때 가까운 사람과 응급 서비스에 연결하는 문구는 [NIMH 위기 대응 지침](https://www.nimh.nih.gov/health/publications/5-action-steps-for-helping-someone-in-emotional-pain)과 [소방청 구급 안내](https://www.nfa.go.kr/nfa/safetyinfo/emergencyservice/emergencydeclarationbefore/)를 참고했다.
 
 최신 기록 조회는 현재 일과 `current_activity`와 실제로 입력 중인 경우 종료 시각 `typing_until`도 반환한다. 다시 연결한 탭은 이 값으로 입력 표시를 복원한다. 모든 요청은 로그인 세션을 사용한다. 먼저 GET으로 받은 `csrftoken` 쿠키 값을 POST의 `X-CSRFToken` 헤더에 넣고 `Content-Type: application/json`을 지정한다. 공백뿐인 메시지 또는 1,000자를 초과한 본문은 `400`이다. `401`이면 로그인이 필요하다. `403`이면 방 접근 권한 또는 CSRF 토큰을 확인하고, `404`이면 방 번호를 확인한다. 네트워크가 응답 전에 끊기면 메시지가 이미 저장됐을 수 있으므로 기록을 조회한 뒤 재전송 여부를 결정한다.
 

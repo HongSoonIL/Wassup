@@ -5,20 +5,25 @@ from datetime import timedelta
 
 FOLLOWUP_WINDOW = timedelta(minutes=30)
 
+# Every notice can repeat for 30 minutes, so each one name the replies that end them (see SAFE and CLOSE_WORDS).
+EXIT_HINT = "지금은 안전하다면 '이제 안전해', 다른 이야기를 하고 싶다면 '다른 얘기 하자'라고 보내 주세요."
 CHECK_IN = (
     '말해 주셔서 고마워요. 지금 당장 스스로를 다치게 할 것 같나요? '
     '믿을 만한 사람에게 지금 곁에 와 달라고 해 주세요. 이미 다쳤거나 당장 위험하면 '
-    '한국에서는 119에, 다른 나라에서는 현지 응급번호에 바로 전화해 주세요. 한국에서는 자살예방상담전화 109로도 상담받을 수 있어요.'
+    '한국에서는 119에, 다른 나라에서는 현지 응급번호에 바로 전화해 주세요. 한국에서는 자살예방상담전화 109로도 상담받을 수 있어요. '
+    + EXIT_HINT
 )
 URGENT = (
     '지금은 바로 사람의 도움이 필요해요. 한국이면 119에, 다른 나라면 현지 응급번호에 지금 전화해 주세요. '
     '직접 전화하기 어렵다면 곁에 있는 사람에게 대신 전화해 달라고 해 주세요. '
-    '가능하면 위험한 물건에서 떨어져서 사람이 있는 곳에 있어 주세요.'
+    '가능하면 위험한 물건에서 떨어져서 사람이 있는 곳에 있어 주세요. '
+    + EXIT_HINT
 )
 STAY_CONNECTED = (
     '지금 곁에 있어 줄 사람에게 연락할 수 있을까요? '
     '“지금 혼자 있기 힘들어. 잠깐 와 줄래?”라고 보내도 괜찮아요. '
-    '이미 다쳤거나 스스로를 해칠 것 같으면 바로 현지 응급번호로 전화해 주세요. 한국에서는 119예요.'
+    '이미 다쳤거나 스스로를 해칠 것 같으면 바로 현지 응급번호로 전화해 주세요. 한국에서는 119예요. '
+    + EXIT_HINT
 )
 HELP_COMING = '도움을 요청하셨군요. 가능하면 곁에 있는 사람과 함께 있어 주세요. 구급대나 의료진과 연결됐다면 그분들의 안내를 따라 주세요.'
 CLOSE = '말해 주셔서 고마워요. 다시 위험해지면 곁에 있는 사람이나 응급 서비스에 바로 도움을 요청해 주세요.'
@@ -51,9 +56,12 @@ REPORTED = re.compile(r'(?:친구|동생|형|언니|누나|오빠|엄마|아빠|
 THIRD_PARTY = (
     '그 사람이 지금 안전한지 직접 물어봐 주세요. 이미 다쳤거나 당장 위험하면 '
     '그 사람이 있는 곳의 응급 서비스에 바로 연락해 주세요. 한국이면 119예요. '
-    '가능하면 가까이에 있는 사람이 곁에 있어 줄 수 있게 알려 주세요.'
+    '가능하면 가까이에 있는 사람이 곁에 있어 줄 수 있게 알려 주세요. '
+    + EXIT_HINT
 )
 SAFE = re.compile(r'(?:지금은?|이제는?)?안전해(?:졌어|요)?[.!~]*$')
+CLOSE_WORDS = ('다른얘기하자', '안내그만볼래')
+QUOTES = '\'"‘’“”「」『』'
 HELP = re.compile(r'(?:구급차(?:를)?불렀|119에?(?:전화했|신고했)|응급실에?(?:왔|도착했)|구급대(?:가|원들이)왔)')
 AFFIRM = re.compile(r'(?:응+|네|웅+|맞아|그럴것같아|혼자있으면위험해)[.!~ㅠㅜ]*$')
 ENGLISH_ACUTE = re.compile(r"\bi(?:'m| am) (?:about|going) to (?:kill|hurt) myself\b|\bi (?:just )?(?:overdosed|took an overdose)\b", re.I)
@@ -90,7 +98,9 @@ def response_for(text, previous=None):
     if previous:
         if HELP.search(compact):
             return HELP_COMING
-        if SAFE.fullmatch(compact) or compact.rstrip('.!~') in ('다른얘기하자', '안내그만볼래'):
+        # Accept the hinted replies even when copied together with their quotation marks.
+        reply = compact.strip(QUOTES).rstrip('.!~').strip(QUOTES)
+        if SAFE.fullmatch(reply) or reply in CLOSE_WORDS:
             return CLOSE
         if previous == THIRD_PARTY:
             return THIRD_PARTY

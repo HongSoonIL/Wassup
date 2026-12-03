@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
@@ -30,6 +31,19 @@ class SupportLanguageTests(SimpleTestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(safety.response_for(text), reply)
+
+    def test_repeating_follow_ups_name_replies_that_end_them(self):
+        hinted = re.findall(r"'([^']+)'", safety.EXIT_HINT)
+        self.assertEqual(hinted, ['이제 안전해', '다른 얘기 하자'])
+        for previous in (safety.CHECK_IN, safety.URGENT, safety.STAY_CONNECTED, safety.THIRD_PARTY):
+            self.assertIn(safety.EXIT_HINT, previous)
+            follow_up = safety.response_for('괜찮아졌어', previous)
+            self.assertIn(safety.EXIT_HINT, follow_up)
+            for text in (*hinted, *(f"'{word}'" for word in hinted), '“이제 안전해.”', "'다른 얘기 하자'!"):
+                with self.subTest(previous=previous[:10], text=text):
+                    self.assertEqual(safety.response_for(text, follow_up), safety.CLOSE)
+        # Habitual reassurance alone still keeps the follow-up open.
+        self.assertEqual(safety.response_for('괜찮아', safety.STAY_CONNECTED), safety.STAY_CONNECTED)
 
 
 @override_settings(LLM_BACKEND='fake', DEBUG=True, WASSUP_REPLY_DEMO_SECONDS=10, CHAT_DAILY_MESSAGE_LIMIT=2)
