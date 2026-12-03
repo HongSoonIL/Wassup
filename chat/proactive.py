@@ -81,8 +81,8 @@ def _candidates(day, now):
             kind=Memory.Kind.SCHEDULE, event_date=day - timedelta(days=1),
             source__sender=Message.Sender.USER, source__kind=Message.Kind.TEXT, source__safety_exchange=False,
             source__room__proactive_enabled=True, source__room__memory_state__enabled=True,
-            source_id__gt=F(room + 'memory_state__history_floor'),
         ).filter(
+            Q(source_id__gt=F(room + 'memory_state__history_floor')) | Q(confirmed_at__isnull=False),
             ~Q(source__room__support_until__gt=now),
             ~Exists(birthdays.blocked(OuterRef(room + 'user_id'), now)), ~Exists(pending), ~Exists(deliveries.filter(day=day)),
             ~Exists(_active_claims(OuterRef(room + 'user_id'), day, now)),
@@ -107,8 +107,8 @@ def _eligible_schedule(room, state, schedule_id, day):
         return None
     return room_memories(room.pk).filter(
         pk=schedule_id, kind=Memory.Kind.SCHEDULE, event_date=day - timedelta(days=1),
-        source__kind=Message.Kind.TEXT, source_id__gt=state.history_floor,
-    ).select_related('source').first()
+        source__kind=Message.Kind.TEXT,
+    ).filter(Q(source_id__gt=state.history_floor) | Q(confirmed_at__isnull=False)).select_related('source').first()
 
 
 def _context(room, activity, schedule, floor, now):

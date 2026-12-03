@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.db import connections, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.urls import reverse
 
 from chat import proactive
 from chat.models import Friendship, Message, ProactiveClaim, ProactiveDelivery, ReplyPlan
@@ -145,6 +146,38 @@ class ProactiveTests(ProactiveFixtures, TestCase):
         with patch.object(provider, 'generate_followup') as generate:
             self.assertIsNone(proactive.prepare_next_proactive())
             generate.assert_not_called()
+
+    def edit_schedule(self, payload):
+        self.client.force_login(self.owner)
+        state = RoomMemoryState.objects.get(room=self.room)
+        return self.client.patch(
+            reverse('memory:room-memory', args=[self.room.pk, self.schedule.pk]),
+            {**payload, 'expected_revision': state.revision}, content_type='application/json')
+
+    def test_owner_edited_schedule_still_gets_a_follow_up_after_the_edit_fence(self):
+        other = self.remember(self.room, event_date=DAY - timedelta(days=1))
+        wrong_day = DAY + timedelta(days=3)
+        Memory.objects.filter(pk=self.schedule.pk).update(event_date=wrong_day)
+        response = self.edit_schedule({'event_date': (DAY - timedelta(days=1)).isoformat()})
+        self.assertEqual(response.status_code, 200)
+        self.assertGreaterEqual(RoomMemoryState.objects.get(room=self.room).history_floor, self.schedule.source_id)
+        with patch.object(provider, 'generate_followup', return_value=TEXT) as generate:
+            message = proactive.prepare_next_proactive()
+        self.assertEqual(message.text, TEXT)
+        self.assertEqual(generate.call_args.args[0]['schedule'], '통계 시험')
+        # The fence still hides older chat text, and schedules nobody confirmed stay excluded.
+        self.assertEqual(generate.call_args.args[0]['recent'], [])
+        self.assertFalse(Memory.objects.get(pk=other.pk).confirmed_at)
+
+    def test_unedited_schedule_stays_excluded_after_another_memory_was_edited(self):
+        other = self.remember(self.room, event_date=DAY - timedelta(days=1))
+        self.assertEqual(self.edit_schedule({'text': '통계 시험 (수정)'}).status_code, 200)
+        ProactiveDelivery.objects.all().delete()
+        Memory.objects.filter(pk=self.schedule.pk).delete()
+        with patch.object(provider, 'generate_followup') as generate:
+            self.assertIsNone(proactive.prepare_next_proactive())
+            generate.assert_not_called()
+        self.assertTrue(Memory.objects.filter(pk=other.pk).exists())
 
     def test_pending_ordinary_reply_prevents_claim(self):
         with patch('chat.replies.world_now', return_value=NOW):

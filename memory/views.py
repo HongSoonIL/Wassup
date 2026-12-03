@@ -40,6 +40,9 @@ def _edit_fields(body, kind):
         except (ValueError, TypeError):
             raise ValueError('날짜는 YYYY-MM-DD 형식이나 null로 보내 주세요.') from None
         body['event_date'] = parsed
+    if kind == Memory.Kind.SCHEDULE:
+        # The owner vouched for this schedule, so a follow-up may use it although the edit fenced older chat.
+        body['confirmed_at'] = world_now()
     return body
 
 
