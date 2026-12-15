@@ -70,7 +70,7 @@ CHARACTERS = [
 
 
 def seed_missing_schedule(character, data):
-    """Keep an edited weekday intact. Gaps in the template are free time."""
+    """Keep an edited weekday intact. Outbound messages need an explicit free slot."""
     existing_days = set(character.routines.values_list('weekday', flat=True))
     rows = []
     for day in range(7):
@@ -99,6 +99,11 @@ def seed_missing_schedule(character, data):
                         (time(10, 30), time(12), '수업 중', State.CLASS),
                         (time(12), time(13), '점심시간', State.FREE),
                     ]
+            if day >= 5:
+                day_rows += [
+                    (time(12), time(14), '점심시간', State.FREE),
+                    (time(18), time(20), '집에서 쉬는 중', State.FREE),
+                ]
         rows.extend(RoutineTemplate(character=character, weekday=day, start_time=start, end_time=end,
                                     activity=activity, state=state)
                     for start, end, activity, state in day_rows)

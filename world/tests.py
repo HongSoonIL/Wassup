@@ -1,9 +1,11 @@
 from datetime import time
+from importlib import import_module
 from io import StringIO
 
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.test import TestCase
 
 from .models import Character, Persona, RoutineTemplate, State
@@ -34,6 +36,26 @@ class SeedWorldTests(TestCase):
         call_command('seed_world', stdout=StringIO())
         studio.refresh_from_db()
         self.assertEqual(studio.activity, '전시 설치')
+
+    def test_weekend_upgrade_matches_fresh_seed_and_skips_edited_days(self):
+        call_command('seed_world', stdout=StringIO())
+        weekends = RoutineTemplate.objects.filter(weekday__in=(5, 6))
+        dohyun, seoyun = (Character.objects.get(name=name) for name in ('도현', '서윤'))
+        untouched = weekends.exclude(character=dohyun, weekday=6).exclude(character=seoyun, weekday=5)
+        fields = ('character_id', 'weekday', 'start_time', 'end_time', 'activity', 'state')
+        fresh = list(untouched.order_by(*fields).values_list(*fields))
+
+        weekends.filter(state=State.FREE).delete()  # Original seed had only the sleep row.
+        dohyun.routines.create(weekday=6, start_time=time(12), end_time=time(16), activity='카페 알바', state=State.FOCUS)
+        seoyun.routines.filter(weekday=5).update(end_time=time(10))  # Edited sleep-only day.
+        custom = weekends.exclude(pk__in=untouched.values('pk')).order_by('pk')
+        before = list(custom.values_list('pk', *fields))
+
+        upgrade = import_module('world.migrations.0010_weekend_free_slots').add_weekend_free_slots
+        for _ in range(2):
+            upgrade(apps, connection.schema_editor())
+        self.assertEqual(list(untouched.order_by(*fields).values_list(*fields)), fresh)
+        self.assertEqual(list(custom.values_list('pk', *fields)), before)
 
 
 class RoutineTemplateRuleTests(TestCase):
