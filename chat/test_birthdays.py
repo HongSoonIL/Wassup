@@ -22,7 +22,8 @@ class BirthdayTests(ProactiveFixtures, TestCase):
         self.client.force_login(self.owner)
 
     def profile(self, month=DAY.month, day=DAY.day, shared=True):
-        fields = dict(nickname='민지', bio='', birthday_month=month, birthday_day=day)
+        initial = self.client.get('/me/?section=edit').context['my_profile']['birthday_initial']
+        fields = dict(nickname='민지', bio='', birthday_month=month, birthday_day=day, birthday_initial=initial)
         if shared:
             fields['birthday_shared'] = 'on'
         response = self.client.post('/me/?section=edit', fields)
@@ -53,6 +54,40 @@ class BirthdayTests(ProactiveFixtures, TestCase):
         self.profile('', '')
         self.assertFalse(self.owner.birthday_shared)
         self.assertIsNone(self.owner.birthday_month)
+
+    def test_stale_nickname_save_does_not_restore_shared_birthday(self):
+        self.profile()
+        initial = self.client.get('/me/?section=edit').context['my_profile']['birthday_initial']
+        self.profile(shared=False)
+        revision = self.owner.preference_revision
+        stale = dict(nickname='새 닉네임', birthday_month=DAY.month, birthday_day=DAY.day,
+                     birthday_shared='on', birthday_initial=initial)
+        self.assertRedirects(self.client.post('/me/?section=edit', stale), '/me/')
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.nickname, '새 닉네임')
+        self.assertFalse(self.owner.birthday_shared)
+        self.assertEqual(self.owner.preference_revision, revision)
+        self.assertNotIn('profile_birthday', context_for(self.chat('내 생일 언제야?', finish=False), NOW))
+
+    def test_stale_birthday_edit_shows_current_choice_before_retry(self):
+        self.profile()
+        initial = self.client.get('/me/?section=edit').context['my_profile']['birthday_initial']
+        self.profile(2, 29, shared=False)
+        fields = dict(nickname='새 닉네임', birthday_month=7, birthday_day=3, birthday_shared='on')
+        for extra in ({'birthday_initial': initial}, {}):  # Includes an old client without a snapshot.
+            response = self.client.post('/me/?section=edit', {**fields, **extra})
+            profile = response.context['my_profile']
+            self.assertIn('birthday_shared', profile['errors'])
+            self.assertEqual(profile['nickname'], '새 닉네임')
+            self.assertFalse(profile['birthday_shared'])
+            self.owner.refresh_from_db()
+            self.assertFalse(self.owner.birthday_shared)
+            self.assertEqual((self.owner.birthday_month, self.owner.birthday_day), (2, 29))
+        fields['birthday_initial'] = profile['birthday_initial']
+        self.assertRedirects(self.client.post('/me/?section=edit', fields), '/me/')
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.birthday_shared)
+        self.assertEqual((self.owner.birthday_month, self.owner.birthday_day), (7, 3))
 
     def test_profile_recall_without_proactive_and_withdrawal_before_delivery(self):
         self.profile()

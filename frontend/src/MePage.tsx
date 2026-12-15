@@ -16,6 +16,7 @@ type OwnProfile = {
   birthday_month: number | string | null
   birthday_day: number | string | null
   birthday_shared: boolean
+  birthday_initial: string
   bio: string
   errors: Record<string, string[]>
   preferences?: PreferenceSnapshot
@@ -62,6 +63,7 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
   if (profile.section === 'edit') return <>
     <PageTitle action={back}>프로필 편집</PageTitle>
     <form method="post" action="/me/?section=edit" className="me-panel me-form">{token}
+      <input type="hidden" name="birthday_initial" value={profile.birthday_initial}/>
       <label htmlFor="nickname">닉네임</label>
       <input id="nickname" name="nickname" maxLength={20} defaultValue={profile.nickname} placeholder={profile.username}
         aria-invalid={Boolean(profile.errors.nickname)} aria-describedby={profile.errors.nickname ? 'nickname-error' : undefined}/>
@@ -89,7 +91,8 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
         </select></div>
         {['birthday_month', 'birthday_day'].map(key => profile.errors[key] && <p key={key} id={key + '-error'} role="alert">{profile.errors[key].join(' ')}</p>)}
         <label><input type="checkbox" name="birthday_shared" disabled={!month || !day} defaultChecked={profile.birthday_shared}
-          aria-describedby="birthday-sharing-note"/>친구에게 생일 공개</label>
+          aria-describedby={profile.errors.birthday_shared ? 'birthday-error birthday-sharing-note' : 'birthday-sharing-note'}/>친구에게 생일 공개</label>
+        {profile.errors.birthday_shared && <p id="birthday-error" role="alert">{profile.errors.birthday_shared.join(' ')}</p>}
         <small id="birthday-sharing-note">공개하면 새로 추가한 친구도 생일을 알 수 있어요. ‘먼저 연락받기’를 켠 친구는 생일에 축하 메시지를 보낼 수 있어요.</small>
       </fieldset>
       <div className="me-actions"><button className="people-primary" type="submit">저장</button>

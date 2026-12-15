@@ -136,6 +136,11 @@ def my_preferences(request):
         return json_response(_preference_snapshot(user))
 
 
+def _birthday_snapshot(month, day, shared):
+    # Compare form strings with stored integers, including blank dates and unchecked boxes.
+    return json.dumps([str(month or ''), str(day or ''), bool(shared)])
+
+
 @never_cache
 @login_required
 @ensure_csrf_cookie
@@ -146,18 +151,28 @@ def my_profile(request):
     if request.method == 'GET' and section == 'settings':
         return settings_page(request)
     form = ProfileForm(instance=user)
+    fields = ('birthday_month', 'birthday_day', 'birthday_shared')
+    snapshot = _birthday_snapshot(user.birthday_month, user.birthday_day, user.birthday_shared)
     if request.method == 'POST':
         section = 'edit'
         with transaction.atomic():
             user = User.objects.select_for_update().get(pk=user.pk)
-            fields = ('birthday_month', 'birthday_day', 'birthday_shared')
             data = request.POST.copy()
             before = tuple(getattr(user, key) for key in fields)
-            if not any(key in data for key in fields):
-                # Older profile forms submit only nickname and bio.
-                data.update(dict(zip(fields, before)))
+            snapshot = _birthday_snapshot(*before)
+            original = data.get('birthday_initial')
+            submitted = _birthday_snapshot(data.get('birthday_month'), data.get('birthday_day'),
+                                           'birthday_shared' in data)
+            # A nickname-only edit must not restore the birthday from an older tab.
+            unchanged = not any(key in data for key in fields) or submitted == original
+            conflict = not unchanged and original != snapshot and submitted != snapshot
+            if unchanged or conflict:
+                for key, value in zip(fields, before):
+                    data[key] = value
             form = ProfileForm(data, instance=user)
-            if form.is_valid():
+            if conflict:
+                form.add_error('birthday_shared', '생일 설정이 바뀌어 최신 값으로 불러왔어요. 확인한 뒤 다시 저장해 주세요.')
+            elif form.is_valid():
                 if before != tuple(form.cleaned_data[key] for key in fields):
                     user.preference_revision += 1
                 user.save(update_fields=(*ProfileForm.Meta.fields, 'preference_revision'))
@@ -170,6 +185,7 @@ def my_profile(request):
         'birthday_month': form['birthday_month'].value(),
         'birthday_day': form['birthday_day'].value(),
         'birthday_shared': bool(form['birthday_shared'].value()),
+        'birthday_initial': snapshot,
         'errors': {field: list(errors) for field, errors in form.errors.items()},
         'preferences': _preference_snapshot(user),
     }
