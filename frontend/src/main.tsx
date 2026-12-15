@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, ChevronLeft, ImageOff, Info, X } from 'lucide-react'
 import { getProfile, markRead, messagePhoto, RequestError } from './chat'
 import { useDraftRequest } from './useDraftRequest'
+import { limitedText } from './limitedText'
 import type { Message, Profile, Quote } from './chat'
 import useChatRoom from './useChatRoom'
 import Publication from './Publication'
@@ -424,8 +425,8 @@ function Chat({ room, inbox, initialQuote, listOpen, onBack }: {
           void submit()
         }}>
           <PhotoPicker draft={photoDraft} disabled={busy || !ready} compact onSelect={() => setSendError('')}/>
-          <textarea ref={composerInput} aria-label="메시지" rows={1} maxLength={1000} placeholder={photoDraft.selection ? '사진에 덧붙일 말 (선택)' : '메시지 보내기'} value={draft}
-            onChange={e => { setDraft(e.target.value); setSendError('') }} onKeyDown={e => {
+          <textarea ref={composerInput} aria-label="메시지" rows={1} placeholder={photoDraft.selection ? '사진에 덧붙일 말 (선택)' : '메시지 보내기'} value={draft}
+            {...limitedText(1000, text => { setDraft(text); setSendError('') })} onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); void submit() }
             }}/>
           <button className="send" aria-label={sendError ? '메시지 다시 보내기' : '메시지 보내기'} disabled={(!draft.trim() && !photoDraft.selection) || !!photoDraft.error || busy || !ready || quote?.status === 'unavailable'}><ArrowUp size={22}/></button>

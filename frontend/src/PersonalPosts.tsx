@@ -7,6 +7,7 @@ import { PostPhoto, useTransientPhoto } from './SocialMedia'
 import { createPost, deletePost, getOwnPosts, postKey, usePostTimeline } from './posts'
 import type { PersonalPost } from './posts'
 import { useDraftRequest } from './useDraftRequest'
+import { limitedText } from './limitedText'
 import './personal-posts.css'
 
 const stamp = new Intl.DateTimeFormat('ko-KR', {
@@ -44,8 +45,8 @@ export function PersonalPostComposer({ onCreate }: { onCreate: (post: PersonalPo
   return <form className="personal-composer" aria-label="내 일상 쓰기" aria-describedby={description}
     onSubmit={event => { event.preventDefault(); void publish() }}>
     <label htmlFor={input}>내 일상 쓰기</label>
-    <textarea id={input} rows={2} maxLength={4000} value={caption} disabled={busy}
-      placeholder="오늘은 어떤 일이 있었나요?" onChange={event => { setCaption(event.target.value); edited() }}/>
+    <textarea id={input} rows={2} value={caption} disabled={busy}
+      placeholder="오늘은 어떤 일이 있었나요?" {...limitedText(4000, text => { setCaption(text); edited() })}/>
     <PhotoPreview draft={photo} busy={busy} note="답장을 위해 이 사진을 AI 모델에 보낼 수 있어요."/>
     <p className="post-disclosure" id={description}><LockKeyhole size={15} aria-hidden="true"/>
       <span>내 계정에서만 볼 수 있어요. 먼저 연락받기를 켠 AI 친구가 글과 사진을 보고 말을 걸 수 있어요.</span>

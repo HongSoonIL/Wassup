@@ -26,6 +26,37 @@ from world.models import Character, FeedPost, PostPhoto, PublicationWeek
 @override_settings(DEBUG=True, LLM_BACKEND='fake', CHAT_DAILY_MESSAGE_LIMIT=100,
                    CHANNEL_LAYERS={'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}})
 class MessageBrowserTests(StaticLiveServerTestCase):
+    def test_mixed_korean_and_emoji_survive_chat_and_post_limits(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        user = get_user_model().objects.create_user('mixed-text')
+        self.client.force_login(user)
+        room = Friendship.objects.create(user=user, character=Character.objects.create(name='도현', age=23))
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            cookie = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value,
+                                       'url': self.live_server_url}])
+            page.route_web_socket('**/ws/chat/**', lambda socket: None)
+            for path, label, limit, button in [(f'/chat/{room.pk}/', '메시지', 1000, '메시지 보내기'),
+                                               ('/feed/', '내 일상 쓰기', 4000, '올리기')]:
+                with self.subTest(path=path):
+                    page.goto(self.live_server_url + path)
+                    box = page.get_by_role('textbox', name=label, exact=True)
+                    box.focus()
+                    text = '가' * (limit - 2) + '🙂끝'
+                    page.keyboard.insert_text(text + '초과')
+                    expect(box).to_have_value(text)
+                    box.evaluate('(el) => el.setSelectionRange(1, 1)')
+                    page.keyboard.insert_text('추가')
+                    expect(box).to_have_value(text)
+                    page.get_by_role('button', name=button, exact=True).click()
+                    expect(box).to_have_value('')
+                    page.reload()
+                    expect(page.get_by_text(text, exact=True)).to_be_visible()
+            browser.close()
+
     def test_message_shell_room_history_and_mobile_navigation(self):
         from playwright.sync_api import expect, sync_playwright
 
