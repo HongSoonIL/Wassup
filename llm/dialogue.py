@@ -416,6 +416,10 @@ def context_for(plan, now, *, include_memories=True, photo_fields=None):
     }
 
 
+def _grade_question(question):
+    return exam_results.asks_for_grade(question) or bool(re.search(r'(?:점수|성적)(?:는|은|가|이)?\s*[?？]+\s*$', question))
+
+
 def sample_reply(context):
     """Reviewed, memory-free responses for public facts, routine queries and failures."""
     seoyun = context['character']['name'] == '서윤'
@@ -449,9 +453,10 @@ def sample_reply(context):
         if activity:
             return [activity['activity'] + ('' if activity['activity'].endswith('중') else ' 중')]
         return ['나 지금 좀 쉬고 있어'] if seoyun else ['지금 쉬는 중']
-    if exam_results.asks_for_grade(question) and not context.get('authorized_memories') and not exam_results.OTHER.search(question):
+    if _grade_question(question) and not exam_results.OTHER.search(question):
         if not re.search(exam_results.COURSES + '|' + exam_results.EXAM, question):
             return ['어떤 시험 말하는 거야?'] if seoyun else ['무슨 시험?']
+        return ['그 시험 점수는 잘 기억이 안 나 ㅠㅠ'] if seoyun else ['그 시험 점수는 모르겠어']
     if private_recall_only(question):
         return ['그건 잘 기억이 안 나. 무슨 일이었어?']
     if chat_photos.sharing_requested(question):
@@ -519,6 +524,17 @@ def sample_reply(context):
     return ['어떤 게 궁금했어?'] if seoyun else ['ㅇㅇ 말해봐']
 
 
+def _exam_courses(question):
+    """Keep generic prompts like '무슨 시험' open, but respect named subjects."""
+    courses = set(re.findall(exam_results.COURSES, question))
+    # A class name can also be outside the score parser's known course list.
+    for word in re.findall(rf'([가-힣A-Za-z0-9]+)\s+(?:{exam_results.EXAM})', question):
+        if word not in ('내', '나', '내가', '나는', '난', '제', '그', '무슨', '어떤', '오늘', '어제', '내일',
+                        '모레', '지난', '지난번', '이번', '다음', '중간', '기말', '첫', '마지막'):
+            courses.add(word)
+    return courses
+
+
 def recalled_memory(context, question):
     """Select a related personal fact for the deterministic backend."""
     if any(cue in question for cue in ('너는', '너도', '너 시험', '네 시험', '네 취향', '너 뭐', '너 좋아')):
@@ -526,12 +542,15 @@ def recalled_memory(context, question):
     asked_at = context['recent_turns'][-1].get('at', context['now'])
     kind, when, past = memory_interest(question, date.fromisoformat(asked_at[:10]))
     subjects = [s for s in EVENT_WORDS if s in question]
+    courses = _exam_courses(question) if kind == 'schedule' and re.search(exam_results.EXAM, question) else set()
     for memory in context['authorized_memories']:
         if memory['kind'] != kind:
             continue
         if kind == 'preference':
             if any(cue in question for cue in ('내', '난', '나는', '기억')):
                 return memory
+        elif courses and not all(course in memory['text'] for course in courses):
+            continue
         elif (not when or memory['event_date'] == when.isoformat()) and (
                 not subjects or any(s in memory['text'] for s in subjects)):
             if not past or (memory['days_from_now'] is not None and memory['days_from_now'] < 0):
@@ -566,8 +585,14 @@ def fake_reply(context):
     fallback = exam_fallback(context)
     if fallback:
         return dict(result, **fallback)
+    # An exam date is not evidence of a grade, even for the same course.
+    if _grade_question(question):
+        return result
     memory = recalled_memory(context, question)
     if not memory:
+        if (re.search(exam_results.EXAM, question) and _exam_courses(question)
+                and re.search(r'언제|며칠|몇\s*일', question) and not exam_results.OTHER.search(question)):
+            return dict(result, bubbles=['그 시험 일정은 잘 기억이 안 나. 언제였어?'])
         return result
     text = memory['text']
     if memory['kind'] == 'schedule' and memory['event_date']:

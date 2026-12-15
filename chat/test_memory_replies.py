@@ -240,6 +240,30 @@ class RoomMemoryReplyTests(TestCase):
 
 
 class DialogueContractTests(SimpleTestCase):
+    def test_sample_distinguishes_exam_dates_from_scores_and_other_courses(self):
+        today = NOW.date()
+        facts = [dict(id=i, kind='schedule', text=text, event_date=today)
+                 for i, text in enumerate(('영어 시험', '통계 시험'), start=1)]
+        for name in ('도현', '서윤'):
+            for question, expected, ids in [
+                ('내 화학 시험 몇 점이었지?', '점수', []), ('내 역사 시험 몇 점이었지?', '점수', []),
+                ('내 통계 시험 몇 점이었지?', '점수', []), ('내 영어 시험 점수는?', '점수', []),
+                ('내 화학 시험 언제야?', '기억', []), ('내 논리학 시험 언제야?', '기억', []),
+                ('내 통계 시험 언제야?', '통계 시험', [2]), ('내 영어 시험 언제야?', '영어 시험', [1]),
+            ]:
+                with self.subTest(name=name, question=question):
+                    context = {
+                        'now': NOW.isoformat(), 'recent_turns': [{'text': question}],
+                        'authorized_memories': dialogue.relevant_memories(facts, question, today),
+                        'character': {'name': name, 'bubble_range': [1, 2]}, 'shared_events': [],
+                        'quoted_post_id': None, 'current_activity': None,
+                    }
+                    reply = dialogue.fake_reply(context)
+                    self.assertEqual(reply['used_memory_ids'], ids)
+                    self.assertIn(expected, ' '.join(reply['bubbles']))
+                    if not ids:
+                        self.assertNotRegex(' '.join(reply['bubbles']), r'영어|통계|\d+점')
+
     def test_personal_recall_does_not_supply_private_facts_to_every_turn(self):
         today = NOW.date()
         exam = dict(id=1, kind='schedule', text='통계 시험', event_date=today)
