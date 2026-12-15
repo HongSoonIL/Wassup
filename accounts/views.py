@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from chat.views import chat_runtime_context, error, json_response, login_required_json
 
 from .forms import ProfileForm, SignupForm
+from .login_form import MemberLoginForm
 from .models import SignupInvite, User, validate_shared_preferences
 from .settings_views import settings_page
 
@@ -34,6 +35,7 @@ def safe_next(request):
 
 
 class SessionLoginView(LoginView):
+    authentication_form = MemberLoginForm
     template_name = 'dashboard/login.html'
     extra_context = {'show_recovery_link': True}
     next_page = 'feed'

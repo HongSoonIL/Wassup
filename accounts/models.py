@@ -65,6 +65,12 @@ class User(AbstractUser):
         return self.nickname or self.username
 
 
+class LoginFailures(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
+    count = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True)
+
+
 class SignupInvite(models.Model):
     digest = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()

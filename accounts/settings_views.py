@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST, require_http_methods
 from psycopg.errors import LockNotAvailable
 
 from .forms import AI_DATA_USE
-from .models import User
+from .models import LoginFailures, User
 from .withdrawal import delete_locked_account
 
 
@@ -58,6 +58,7 @@ def change_password(request):
         form.save(commit=False)
         user.recovery_code_digest = ''
         user.save(update_fields=['password', 'recovery_code_digest'])
+        LoginFailures.objects.filter(user=user).delete()
     update_session_auth_hash(request, user)
     messages.success(request, '비밀번호를 변경했어요.')
     return back_to_settings()
@@ -111,6 +112,7 @@ def recover_password(request):
         form.save(commit=False)
         user.recovery_code_digest = ''
         user.save(update_fields=['password', 'recovery_code_digest'])
+        LoginFailures.objects.filter(user=user).delete()
     messages.success(request, '비밀번호를 재설정했어요. 새 비밀번호로 로그인해 주세요.')
     return redirect('login')
 
