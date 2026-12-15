@@ -1,0 +1,21 @@
+{% extends 'accounts/entry.html' %}
+{% block title %}페이지를 찾을 수 없어요 (404){% endblock %}
+{% block panel %}
+  {% if request.resolver_match.url_name == 'chat-page' %}
+    <h1>대화방을<br>찾을 수 없어요</h1>
+    <p class="entry-intro">이전 대화방 주소일 수 있어요. 메시지 목록에서 친구를 다시 선택해 주세요.</p>
+    <div class="entry-fields">
+      <a class="people-primary" href="{% url 'messages' %}">메시지 목록으로 가기</a>
+    </div>
+  {% else %}
+    <h1>페이지를<br>찾을 수 없어요</h1>
+    <p class="entry-intro">주소가 잘못됐거나 페이지가 사라졌어요. 주소를 다시 확인해 주세요.</p>
+    <div class="entry-fields">
+      {% if user.is_authenticated %}
+        <a class="people-primary" href="{% url 'feed' %}">피드로 가기</a>
+      {% else %}
+        <a class="people-primary" href="{% url 'login' %}">로그인 화면으로 가기</a>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}
