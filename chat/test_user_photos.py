@@ -102,6 +102,14 @@ class UserPhotoTests(TestCase):
         self.assertEqual(self.client.get(message['attachment']['photo_url']).status_code, 404)
         self.assertEqual(self.client.get(self.url).json()['messages'][0]['attachment'], {'status': 'unavailable'})
 
+    def test_form_line_breaks_count_as_one_character(self):
+        text = '\n'.join(['가' * 499, '나' * 500])
+        # Browsers send a line break in a form field as CRLF.
+        sent = self.client.post(self.url, {'text': text.replace('\n', '\r\n'), 'photo': upload()})
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertEqual(Message.objects.get().text, text)
+        self.assertEqual(self.client.post(self.url, {'text': text.replace('\n', '\r\n') + '다', 'photo': upload()}).status_code, 400)
+
     def test_rejected_uploads_leave_no_files_or_jobs(self):
         for body, status in [
             ({'photo': [upload(), upload()]}, 400),

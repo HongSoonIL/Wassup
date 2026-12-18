@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods
 
-from chat.views import error, json_response, login_required_json
+from chat.views import error, form_text, json_response, login_required_json
 from dashboard.feed import personal_post_json, post_page
 from world.publication import ReviewError
 
@@ -46,6 +46,8 @@ def create_post(request):
         return error(415, 'JSON 또는 multipart/form-data로 보내 주세요.')
 
     caption = data.get('caption', '')
+    if data is request.POST:
+        caption = form_text(caption)
     if (not isinstance(caption, str) or len(caption) > 4000 or '\x00' in caption
             or any(category(char) == 'Cs' for char in caption)):
         return error(400, '글은 4,000자까지 적을 수 있어요. 입력한 내용을 확인해 주세요.')

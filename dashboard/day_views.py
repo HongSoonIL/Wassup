@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from chat.views import form_text
 from world.clock import KST, world_now
 from world.daylife import ACTIVITY_LIMIT, DIARY_LIMIT, approve_day, ensure_day, save_day
 from world.models import Character, CharacterDay, State
@@ -107,7 +108,7 @@ def submitted_draft(post):
     if any(len(column) != len(columns[0]) for column in columns):
         raise ValidationError('일과 칸을 모두 확인한 뒤 다시 저장해 주세요.')
     return {
-        'diary': post.get('diary', ''),
+        'diary': form_text(post.get('diary', '')),
         'slots': [dict(zip(SLOT_FIELDS, values)) for values in zip(*columns)],
     }
 

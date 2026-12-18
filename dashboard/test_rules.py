@@ -129,6 +129,16 @@ class RulesTests(TestCase):
         self.assertEqual(self.client.put(self.api, update, content_type='application/json').status_code, 400)
         self.assertFalse(DialogueRules.objects.exists())
 
+    def test_form_line_breaks_count_as_one_character(self):
+        self.client.force_login(self.editor)
+        guidance = '\n'.join(['가' * 599, '나' * (TONE_GUIDANCE_LIMIT - 600)])
+        # Browsers send a line break in a form field as CRLF.
+        data = {'revision': 0, 'tone_guidance': guidance.replace('\n', '\r\n'), 'action': 'save'}
+        self.assertRedirects(self.client.post(self.page, data), self.page + '?result=saved')
+        self.assertEqual(DialogueRules.current().tone_guidance, guidance)
+        data = {'revision': 1, 'tone_guidance': data['tone_guidance'] + '다', 'action': 'save'}
+        self.assertEqual(self.client.post(self.page, data).status_code, 400)
+
     def test_editor_page_saves_reviews_conflicts_and_resets(self):
         self.client = Client(enforce_csrf_checks=True)
         self.client.force_login(self.editor)

@@ -48,6 +48,11 @@ def error(status, detail):
     return json_response({'detail': detail}, status=status)
 
 
+def form_text(value):
+    """Browsers send a line break in a form field as CRLF, but inputs count it as one character."""
+    return value.replace('\r\n', '\n') if isinstance(value, str) else value
+
+
 def login_required_json(view):
     """로그인 페이지로 보내는 대신 401 JSON을 돌려준다."""
 
@@ -273,6 +278,8 @@ def send_message(request, room):
         except (ValueError, RecursionError):
             return error(400, 'JSON 형식이 아니에요.')
     text = body.get('text', '') if isinstance(body, dict) else None
+    if multipart:
+        text = form_text(text)
     if not isinstance(text, str) or (not text.strip() and upload is None):
         return error(400, 'text를 입력해 주세요.')
     if len(text) > MESSAGE_MAX_LENGTH:

@@ -133,6 +133,15 @@ class StudioDayTests(TestCase):
         record.refresh_from_db()
         self.assertIsNone(record.published)
 
+    def test_form_line_breaks_count_as_one_character(self):
+        record = self.create_draft()
+        diary = '\n'.join(['가' * 1999, '나' * 2000])
+        # Browsers send a line break in a form field as CRLF.
+        self.assertRedirects(self.edit(record, diary=diary.replace('\n', '\r\n')), self.selected)
+        record.refresh_from_db()
+        self.assertEqual(record.draft['diary'], diary)
+        self.assertEqual(self.edit(record, diary=diary.replace('\n', '\r\n') + '다').status_code, 422)
+
     def test_invalid_and_stale_forms_preserve_text_without_overwriting(self):
         record = self.create_draft()
         invalid = self.edit(record, diary='겹치는 초안', slot_start=['18:00', '19:00'],

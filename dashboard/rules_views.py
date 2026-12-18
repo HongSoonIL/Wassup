@@ -6,7 +6,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from chat.views import error, json_response, login_required_json
+from chat.views import error, form_text, json_response, login_required_json
 from llm.dialogue import (
     INSTRUCTIONS, OPERATOR_TONE_INSTRUCTIONS, PHOTO_INSTRUCTIONS, POST_CONTINUITY_INSTRUCTIONS,
     PREFERENCE_INSTRUCTIONS, USER_PHOTO_INSTRUCTIONS,
@@ -136,7 +136,7 @@ def rules_page(request):
     revision = None
     if len(revision_text) <= 19 and revision_text.isascii() and revision_text.isdigit():
         revision = int(revision_text)
-    draft = request.POST.get('tone_guidance', '')
+    draft = form_text(request.POST.get('tone_guidance', ''))
     action = request.POST.get('action')
     try:
         if action not in ('save', 'reset'):

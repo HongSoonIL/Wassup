@@ -113,6 +113,15 @@ class PersonalPostApiTests(TestCase):
         self.assertEqual(self.client.get(photo['photo']['url']).status_code, 401)
         self.assertEqual(self.client.delete(f"{self.url}{photo['id']}/").status_code, 401)
 
+    def test_form_line_breaks_count_as_one_character(self):
+        caption = '\n'.join(['가' * 1999, '나' * 2000])
+        # Browsers send a line break in a form field as CRLF.
+        response = self.client.post(self.url, {'caption': caption.replace('\n', '\r\n')})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['post']['caption'], caption)
+        self.assertEqual(PersonalPost.objects.get().caption, caption)
+        self.assertEqual(self.client.post(self.url, {'caption': caption.replace('\n', '\r\n') + '다'}).status_code, 400)
+
     def test_invalid_creation_and_csrf(self):
         for data in ({}, [], {'caption': 20}, {'caption': ' \n '}, {'caption': '\x00'},
                      {'caption': '\udfff'}, {'caption': 'a' * 4001}, {'caption': 'a', 'owner': self.other.pk},
