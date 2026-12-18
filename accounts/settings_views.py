@@ -20,6 +20,9 @@ from .forms import AI_DATA_USE
 from .models import LoginFailures, User
 from .withdrawal import delete_locked_account
 
+RECOVERY_HOLD = 'verified_recovery'
+RECOVERY_HOLD_SECONDS = 600
+
 
 def settings_page(request, *, panel='', errors=None, status=200):
     user = request.user
@@ -88,27 +91,40 @@ def issue_recovery_code(request):
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def recover_password(request):
+    # Read once: only a password error after a verified code puts it back, so every other outcome starts over.
+    held = request.session.pop(RECOVERY_HOLD, None)
     if request.user.is_authenticated:
         return back_to_settings()
     if request.method == 'GET':
         return render(request, 'accounts/recover.html', {'form': SetPasswordForm(None)})
-    try:
-        username = UsernameField(max_length=User._meta.get_field('username').max_length).clean(request.POST.get('username'))
-    except ValidationError:
-        username = ''
-    code = request.POST.get('recovery_code', '').strip()
-    digest = sha256(code.encode()).hexdigest()
+    now = timezone.now().timestamp()
+    if 'recovery_code' in request.POST:
+        try:
+            username = UsernameField(max_length=User._meta.get_field('username').max_length).clean(request.POST.get('username'))
+        except ValidationError:
+            username = ''
+        digest = sha256(request.POST['recovery_code'].strip().encode()).hexdigest()
+        lookup, until = {'username': username}, now + RECOVERY_HOLD_SECONDS
+        failure = '아이디와 복구 코드를 다시 확인해 주세요.'
+    else:
+        # The verified form has no code field: the code stays out of the page and is resumed from the session.
+        username, failure = '', '복구 코드 확인이 만료됐어요. 아이디와 복구 코드를 다시 입력해 주세요.'
+        if not held or held['until'] < now:
+            return render(request, 'accounts/recover.html', {
+                'form': SetPasswordForm(None), 'verification_error': failure,
+            }, status=400)
+        digest, until, lookup = held['digest'], held['until'], {'pk': held['user']}
     with transaction.atomic():
         # A concurrent reset or rotation changes the predicate before a waiting request acquires this lock.
-        user = User.objects.select_for_update().filter(username=username, is_active=True, recovery_code_digest=digest).first()
+        user = User.objects.select_for_update().filter(is_active=True, recovery_code_digest=digest, **lookup).first()
         if not user:
             return render(request, 'accounts/recover.html', {
-                'form': SetPasswordForm(None), 'username': username,
-                'verification_error': '아이디와 복구 코드를 다시 확인해 주세요.',
+                'form': SetPasswordForm(None), 'username': username, 'verification_error': failure,
             }, status=400)
         form = SetPasswordForm(user, request.POST)
         if not form.is_valid():
-            return render(request, 'accounts/recover.html', {'form': form, 'username': username}, status=400)
+            request.session[RECOVERY_HOLD] = {'user': user.pk, 'digest': digest, 'until': until}
+            return render(request, 'accounts/recover.html', {'form': form, 'verified_username': user.username}, status=400)
         form.save(commit=False)
         user.recovery_code_digest = ''
         user.save(update_fields=['password', 'recovery_code_digest'])

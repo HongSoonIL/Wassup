@@ -52,8 +52,15 @@ class SignupForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         if settings.INVITE_ONLY:
             self.fields['invite_code'] = forms.CharField(
-                label='초대 코드', max_length=64, widget=forms.PasswordInput(attrs={'autocomplete': 'off'}),
+                label='초대 코드', max_length=64,
+                widget=forms.PasswordInput(render_value=True, attrs={'autocomplete': 'off'}),
             )
+
+    def add_error(self, field, error):
+        super().add_error(field, error)
+        if field == 'invite_code':
+            # A rejected code is masked, so a new one would be pasted after it: only an accepted entry is kept.
+            self.fields[field].widget.render_value = False
 
     birth_date = forms.DateField(
         label='생년월일',

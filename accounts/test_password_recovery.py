@@ -15,6 +15,7 @@ from config.asgi import get_application
 from world.models import Character
 
 from .models import User
+from .settings_views import RECOVERY_HOLD
 
 
 ISSUE = '/me/settings/recovery-code/'
@@ -84,6 +85,52 @@ class PasswordRecoveryTests(TestCase):
         self.owner.refresh_from_db()
         self.assertTrue(self.owner.check_password(PASSWORD))
         self.assertEqual(self.owner.recovery_code_digest, sha256(code.encode()).hexdigest())
+
+    def test_password_error_keeps_the_verified_code_out_of_the_page_until_the_retry(self):
+        code = self.issue()
+        failed = self.guest.post(RECOVER, {**reset_payload(code), 'new_password2': 'mismatch'}, **self.csrf)
+        self.assertContains(failed, '복구 코드를 확인했어요.', status_code=400)
+        self.assertNotContains(failed, 'name="recovery_code"', status_code=400)
+        self.assertNotIn(code, str(dict(self.guest.session)))
+        retry = {'new_password1': '123', 'new_password2': '123'}
+        self.assertNotContains(self.guest.post(RECOVER, retry, **self.csrf), 'name="recovery_code"', status_code=400)
+        self.assertRedirects(self.guest.post(RECOVER, {'new_password1': NEW, 'new_password2': NEW}, **self.csrf), '/login/')
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password(NEW))
+        self.assertEqual(self.owner.recovery_code_digest, '')
+        self.assertTrue(self.other.check_password(PASSWORD))
+        replay = self.guest.post(RECOVER, {'new_password1': PASSWORD, 'new_password2': PASSWORD}, **self.csrf)
+        self.assertContains(replay, 'name="recovery_code"', status_code=400)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password(NEW))
+
+    def test_verified_code_is_dropped_by_expiry_rotation_and_a_fresh_start(self):
+        only_passwords = {'new_password1': NEW, 'new_password2': NEW}
+
+        def verify(code):
+            self.guest.post(RECOVER, {**reset_payload(code), 'new_password2': 'mismatch'}, **self.csrf)
+
+        code = self.issue()
+        verify(code)
+        session = self.guest.session
+        session[RECOVERY_HOLD] = {**session[RECOVERY_HOLD], 'until': 0}
+        session.save()
+        expired = self.guest.post(RECOVER, only_passwords, **self.csrf)
+        self.assertContains(expired, '복구 코드 확인이 만료됐어요.', status_code=400)
+        self.assertContains(expired, 'name="recovery_code"', status_code=400)
+        verify(code)
+        self.issue()
+        self.assertContains(self.guest.post(RECOVER, only_passwords, **self.csrf), '만료됐어요.', status_code=400)
+        code = self.issue()
+        verify(code)
+        self.assertContains(self.guest.get(RECOVER), 'name="recovery_code"')
+        self.assertEqual(self.guest.post(RECOVER, only_passwords, **self.csrf).status_code, 400)
+        verify(code)
+        wrong = self.guest.post(RECOVER, reset_payload('wrong'), **self.csrf)
+        self.assertContains(wrong, '아이디와 복구 코드를 다시 확인해 주세요.', status_code=400)
+        self.assertEqual(self.guest.post(RECOVER, only_passwords, **self.csrf).status_code, 400)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password(PASSWORD))
 
     def test_rotation_reset_replay_and_existing_sessions(self):
         first, second = self.issue(), self.issue()
