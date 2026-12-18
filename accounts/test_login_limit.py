@@ -27,8 +27,8 @@ class LoginLimitTests(TestCase):
             self.assertIsNone(failures.locked_until)
             response = Client().post('/login/', self.invalid)
             self.assertContains(response, '10회 연속 실패')
-            self.assertContains(response, '15분 후')
-        deadline = self.now + timedelta(minutes=15)
+            self.assertContains(response, '약 5분 후')
+        deadline = self.now + timedelta(minutes=5)
         with patch('accounts.login_form.timezone.now', return_value=deadline - timedelta(seconds=1)):
             self.assertContains(self.client.post('/login/', self.valid), '약 1분 후')
             self.assertNotIn(SESSION_KEY, self.client.session)
@@ -67,7 +67,7 @@ class LoginLimitTests(TestCase):
                 client.post('/login/', {**self.invalid, 'username': operator.username})
                 self.assertNotIn(SESSION_KEY, client.session)
                 self.assertFalse(LoginFailures.objects.filter(user=operator).exists())
-                LoginFailures.objects.create(user=operator, count=10, locked_until=self.now + timedelta(minutes=15))
+                LoginFailures.objects.create(user=operator, count=10, locked_until=self.now + timedelta(minutes=5))
                 self.assertRedirects(client.post('/login/', {**self.valid, 'username': operator.username}), '/feed/')
                 self.assertFalse(LoginFailures.objects.filter(user=operator).exists())
 
@@ -83,7 +83,7 @@ class LoginLimitTests(TestCase):
     def test_password_recovery_clears_lock_only_after_success(self):
         self.member.recovery_code_digest = sha256(b'fixture').hexdigest()
         self.member.save(update_fields=['recovery_code_digest'])
-        LoginFailures.objects.create(user=self.member, count=10, locked_until=self.now + timedelta(minutes=15))
+        LoginFailures.objects.create(user=self.member, count=10, locked_until=self.now + timedelta(minutes=5))
         data = {'username': 'member', 'new_password1': 'Mango-Leaf-817!', 'new_password2': 'Mango-Leaf-817!'}
         self.client.post('/login/recover/', {**data, 'recovery_code': 'wrong'})
         self.assertTrue(LoginFailures.objects.exists())
