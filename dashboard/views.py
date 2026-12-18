@@ -28,7 +28,7 @@ from world.weekly import bounded_text, due_week_start, normalized, previous_cand
 
 from .admin import character_admin_links
 from .feed import post_page, public_previous
-from .studio import parse_week_start, render_studio
+from .studio import parse_week_start, publisher_page, render_studio
 
 
 def operator(view):
@@ -434,6 +434,7 @@ def preview(request, key):
 @require_GET
 @never_cache
 @login_required(login_url='/login/')
+@publisher_page
 @operator
 @ensure_csrf_cookie
 def studio_page(request):

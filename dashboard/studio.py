@@ -1,5 +1,7 @@
 from datetime import date, timedelta
+from functools import wraps
 
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.urls import reverse
 
@@ -10,6 +12,16 @@ STUDIO_PAGES = {
     'studio-readiness': '운영 현황',
     'studio-rules': '대화 규칙',
 }
+
+
+def publisher_page(view):
+    # A studio address is opened in a browser, so a member gets the 403 page instead of the JSON the API answers with.
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.has_perm('world.publish_week'):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return wrapped
 
 
 def parse_week_start(value):

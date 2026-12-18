@@ -76,7 +76,9 @@ class RulesTests(TestCase):
         self.assertEqual(response.json()['fixed_rules'][0]['text'], INSTRUCTIONS)
         self.assertIn('no-store', response['Cache-Control'])
         self.assertEqual(self.save(0, GUIDANCE).status_code, 403)
-        self.assertEqual(self.client.post(self.page, {'revision': 0, 'action': 'reset'}).status_code, 403)
+        denied = self.client.post(self.page, {'revision': 0, 'action': 'reset'})
+        self.assertContains(denied, '바꾸려면 변경 권한이 필요해요.', status_code=403)
+        self.assertIn('text/html', denied['Content-Type'])
         self.assertContains(self.client.get('/studio/?week_start=2027-04-19'),
                             f'href="{self.page}?week_start=2027-04-19">대화 규칙</a>')
         page = self.client.get(self.page)

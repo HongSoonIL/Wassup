@@ -27,7 +27,15 @@ class StudioAccessTests(TestCase):
 
         user = get_user_model().objects.create_user('reader')
         self.client.force_login(user)
-        self.assertEqual(self.client.get('/studio/').status_code, 403)
+        for url in ('/studio/', '/studio/days/', '/studio/readiness/', '/studio/rules/'):
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, '스튜디오는 운영자가 쓰는 화면이에요.', status_code=403)
+                self.assertContains(page, 'href="/feed/"', status_code=403)
+                self.assertIn('text/html', page['Content-Type'])
+        denied = self.client.post('/studio/days/', {'action': 'create'})
+        self.assertContains(denied, '스튜디오는 운영자가 쓰는 화면이에요.', status_code=403)
+        self.assertEqual(self.client.get('/api/admin/rules/').json(), {'detail': '대화 규칙을 볼 권한이 필요해요.'})
         for url in (detail, '/api/ops/photos/example/'):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 403)

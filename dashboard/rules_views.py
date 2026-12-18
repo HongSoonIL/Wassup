@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -117,7 +118,7 @@ def rules_api(request):
 def rules_page(request):
     can_edit = request.user.has_perm(CHANGE_PERMISSION)
     if not can_review_rules(request.user):
-        return error(403, '대화 규칙을 볼 권한이 필요해요.')
+        raise PermissionDenied
 
     if request.method == 'GET':
         rules = DialogueRules.current()
@@ -131,7 +132,7 @@ def rules_page(request):
         })
 
     if not can_edit:
-        return error(403, '대화 규칙 변경 권한이 필요해요.')
+        raise PermissionDenied('대화 규칙은 볼 수만 있는 계정이에요. 바꾸려면 변경 권한이 필요해요.')
     revision_text = request.POST.get('revision', '')
     revision = None
     if len(revision_text) <= 19 and revision_text.isascii() and revision_text.isdigit():

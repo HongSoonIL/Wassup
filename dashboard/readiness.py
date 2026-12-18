@@ -16,7 +16,7 @@ from world.models import FeedPost, PublicationWeek
 from world.publication_models import PhotoJob
 
 from .admin import character_admin_links
-from .studio import render_studio
+from .studio import publisher_page, render_studio
 from .views import operator
 
 
@@ -139,6 +139,7 @@ def readiness_totals(now):
 @require_GET
 @never_cache
 @login_required(login_url='/login/')
+@publisher_page
 @operator
 def readiness_page(request):
     return render_studio(request, 'dashboard/readiness.html', {

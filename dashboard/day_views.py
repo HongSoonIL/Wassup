@@ -14,7 +14,7 @@ from world.clock import KST, world_now
 from world.daylife import ACTIVITY_LIMIT, DIARY_LIMIT, approve_day, ensure_day, save_day
 from world.models import Character, CharacterDay, State
 
-from .studio import parse_week_start, render_studio
+from .studio import parse_week_start, publisher_page, render_studio
 from .views import operator
 
 
@@ -116,6 +116,7 @@ def submitted_draft(post):
 @require_http_methods(['GET', 'POST'])
 @never_cache
 @login_required(login_url='/login/')
+@publisher_page
 @operator
 def days_page(request):
     context, problem = day_selection(request)

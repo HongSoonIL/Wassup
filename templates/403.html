@@ -1,0 +1,21 @@
+{% extends 'accounts/entry.html' %}
+{% block title %}이 화면을 열 수 없어요 (403){% endblock %}
+{% block panel %}
+  {% if exception %}
+    <h1>이 작업은<br>할 수 없어요</h1>
+    <p class="entry-intro">{{ exception }}</p>
+  {% elif request.resolver_match.url_name|slice:":6" == 'studio' %}
+    <h1>이 스튜디오 화면은<br>열 수 없어요</h1>
+    <p class="entry-intro">스튜디오는 운영자가 쓰는 화면이에요. 이 계정에는 이 화면을 볼 권한이 없어요.</p>
+  {% else %}
+    <h1>이 화면을<br>열 수 없어요</h1>
+    <p class="entry-intro">이 계정에는 이 화면을 볼 권한이 없어요.</p>
+  {% endif %}
+  <div class="entry-fields">
+    {% if user.is_authenticated %}
+      <a class="people-primary" href="{% url 'feed' %}">피드로 가기</a>
+    {% else %}
+      <a class="people-primary" href="{% url 'login' %}">로그인 화면으로 가기</a>
+    {% endif %}
+  </div>
+{% endblock %}
