@@ -1,3 +1,4 @@
+from functools import wraps
 from hashlib import sha256
 from secrets import token_urlsafe
 
@@ -47,10 +48,22 @@ def back_to_settings():
     return redirect(reverse('my-profile', query={'section': 'settings'}))
 
 
+def settings_action(view):
+    # An error leaves the action's address in the browser, so opening it again leads back to the settings.
+    post_only = require_POST(view)
+
+    @wraps(view)
+    def guarded(request, *args, **kwargs):
+        if request.method in ('GET', 'HEAD'):
+            return back_to_settings()
+        return post_only(request, *args, **kwargs)
+    return guarded
+
+
 @sensitive_variables()
 @sensitive_post_parameters()
 @never_cache
-@require_POST
+@settings_action
 @login_required(redirect_field_name=None)
 def change_password(request):
     with transaction.atomic():
@@ -70,7 +83,7 @@ def change_password(request):
 @sensitive_variables()
 @sensitive_post_parameters()
 @never_cache
-@require_POST
+@settings_action
 @login_required(redirect_field_name=None)
 def issue_recovery_code(request):
     with transaction.atomic():
@@ -134,7 +147,7 @@ def recover_password(request):
 
 
 @never_cache
-@require_POST
+@settings_action
 @login_required(redirect_field_name=None)
 def set_usage_alert(request):
     value = request.POST.get('usage_time_alert')
@@ -148,7 +161,7 @@ def set_usage_alert(request):
 @sensitive_variables()
 @sensitive_post_parameters()
 @never_cache
-@require_POST
+@settings_action
 @login_required(redirect_field_name=None)
 def withdraw_account(request):
     try:

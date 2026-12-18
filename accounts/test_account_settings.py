@@ -47,7 +47,11 @@ class AccountSettingsTests(TestCase):
         csrf.force_login(self.user)
         for path in (PASSWORD, WITHDRAW, ALERT):
             with self.subTest(path=path):
-                self.assertEqual(csrf.get(path).status_code, 405)
+                # A failed action leaves this address in the browser: opening it again must show a page and do nothing.
+                self.assertRedirects(csrf.get(path), SETTINGS)
+                self.assertEqual(csrf.head(path).status_code, 302)
+                self.assertRedirects(guest.get(path), '/me/?section=settings', target_status_code=302)
+                self.assertEqual(self.client.put(path).status_code, 405)
                 self.assertRedirects(guest.post(path), '/login/', fetch_redirect_response=False)
                 self.assertEqual(csrf.post(path, CONFIRMED).status_code, 403)
         csrf.get(SETTINGS)
