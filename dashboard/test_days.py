@@ -140,7 +140,10 @@ class StudioDayTests(TestCase):
         self.assertRedirects(self.edit(record, diary=diary.replace('\n', '\r\n')), self.selected)
         record.refresh_from_db()
         self.assertEqual(record.draft['diary'], diary)
-        self.assertEqual(self.edit(record, diary=diary.replace('\n', '\r\n') + '다').status_code, 422)
+        too_long = self.edit(record, diary=diary.replace('\n', '\r\n') + '다')
+        self.assertContains(too_long, '일기는 4,000자 이하의 올바른 글이어야 해요.', status_code=422)
+        too_long = self.edit(record, slot_activity='가' * 101)
+        self.assertContains(too_long, '활동은 100자 이하의 올바른 글이어야 해요.', status_code=422)
 
     def test_invalid_and_stale_forms_preserve_text_without_overwriting(self):
         record = self.create_draft()

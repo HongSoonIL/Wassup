@@ -65,9 +65,9 @@ DEFAULT_FREE_TIME_DETAILS = (
 )
 
 
-def _text(value, limit, label):
+def _text(value, limit, subject):
     if not isinstance(value, str) or len(value) > limit or NOT_DATABASE_TEXT.search(value):
-        raise ValidationError(f'{label}은 {limit:,}자 이하의 올바른 글이어야 해요.')
+        raise ValidationError(f'{subject} {limit:,}자 이하의 올바른 글이어야 해요.')
     return value.strip()
 
 
@@ -81,7 +81,7 @@ def _clock(value, *, end=False):
 
 
 def _payload(diary, slots):
-    diary = _text(diary, DIARY_LIMIT, '일기')
+    diary = _text(diary, DIARY_LIMIT, '일기는')
     if not isinstance(slots, list) or len(slots) > 1440:
         raise ValidationError('일과를 시간 칸 목록으로 입력해 주세요.')
     normalized = []
@@ -90,7 +90,7 @@ def _payload(diary, slots):
             raise ValidationError('각 일과에는 시작, 끝, 활동, 상태가 필요해요.')
         start_minute, start = _clock(slot['start'])
         end_minute, end = _clock(slot['end'], end=True)
-        activity = _text(slot['activity'], ACTIVITY_LIMIT, '활동')
+        activity = _text(slot['activity'], ACTIVITY_LIMIT, '활동은')
         state = slot['state']
         if not activity or state not in State.values:
             raise ValidationError('활동을 입력하고 올바른 상태를 골라 주세요.')
