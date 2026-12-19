@@ -1,6 +1,7 @@
 import os
 from unittest import skipUnless
 
+from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import override_settings
 from django.utils import timezone
@@ -58,3 +59,32 @@ class AccountBrowserTests(StaticLiveServerTestCase):
             expect(page.get_by_role('status')).to_have_text('회원 탈퇴가 완료됐어요.')
             browser.close()
         self.assertFalse(User.objects.filter(pk=owner.pk).exists())
+
+    def test_profile_names_take_as_many_emoji_as_the_server_saves(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        owner = User.objects.create_user('emoji-owner', agreed_at=timezone.now())
+        self.client.force_login(owner)
+        saved = {}
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={'width': 390, 'height': 844})
+            cookie = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value,
+                                       'url': self.live_server_url}])
+            page.goto(self.live_server_url + '/me/?section=edit')
+            for label, limit in (('닉네임', 20), ('한 줄 소개', 80)):
+                with self.subTest(label=label):
+                    box = page.get_by_label(label, exact=True)
+                    box.focus()
+                    saved[label] = text = '🙂' * (limit - 2) + '가끝'
+                    page.keyboard.insert_text(text + '초과')
+                    expect(box).to_have_value(text)
+                    box.evaluate('(el) => el.setSelectionRange(2, 2)')
+                    page.keyboard.insert_text('추가')
+                    expect(box).to_have_value(text)
+            page.get_by_role('button', name='저장', exact=True).click()
+            expect(page.get_by_text(saved['한 줄 소개'], exact=True)).to_be_visible()
+            browser.close()
+        owner.refresh_from_db()
+        self.assertEqual((owner.nickname, owner.bio), (saved['닉네임'], saved['한 줄 소개']))

@@ -185,6 +185,14 @@ class AccountEntryTests(TestCase):
             self.assertIn('bio', response.context['my_profile']['errors'])
             user.refresh_from_db()
             self.assertEqual(user.bio, '토요일엔 산책')
+        # The edit screen counts the same unit: an emoji is one character, not the two a browser's maxlength sees.
+        full = {'nickname': '🙂' * 20, 'bio': '🙂' * 80}
+        self.assertRedirects(client.post('/me/', {**payload, **full}), '/me/')
+        user.refresh_from_db()
+        self.assertEqual({'nickname': user.nickname, 'bio': user.bio}, full)
+        for field, limit in (('nickname', 20), ('bio', 80)):
+            response = client.post('/me/', {**payload, field: '🙂' * (limit + 1)})
+            self.assertIn(field, response.context['my_profile']['errors'])
 
 
 PREFERENCES_URL = '/api/me/preferences/'

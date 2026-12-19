@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Brain, ChevronRight, Settings, UserPlus, UsersRound } from 'lucide-react'
 import AccountSettings, { type AccountSettingsData } from './AccountSettings'
 import FriendMemory from './FriendMemory'
+import { limitedText } from './limitedText'
 import { csrfToken } from './chat'
 import { PageTitle, RetryNotice, SectionTitle } from './PageParts'
 import { OwnTimeline } from './PersonalPosts'
@@ -65,11 +66,11 @@ export default function MePage({ overview }: { overview: FriendsOverview }) {
     <form method="post" action="/me/?section=edit" className="me-panel me-form">{token}
       <input type="hidden" name="birthday_initial" value={profile.birthday_initial}/>
       <label htmlFor="nickname">닉네임</label>
-      <input id="nickname" name="nickname" maxLength={20} defaultValue={profile.nickname} placeholder={profile.username}
+      <input id="nickname" name="nickname" {...limitedText(20)} defaultValue={profile.nickname} placeholder={profile.username}
         aria-invalid={Boolean(profile.errors.nickname)} aria-describedby={profile.errors.nickname ? 'nickname-error' : undefined}/>
       {profile.errors.nickname && <p id="nickname-error" role="alert">{profile.errors.nickname.join(' ')}</p>}
       <label htmlFor="bio">한 줄 소개</label>
-      <input id="bio" name="bio" maxLength={80} defaultValue={profile.bio}
+      <input id="bio" name="bio" {...limitedText(80)} defaultValue={profile.bio}
         aria-invalid={Boolean(profile.errors.bio)} aria-describedby={profile.errors.bio ? 'bio-error' : undefined}/>
       {profile.errors.bio && <p id="bio-error" role="alert">{profile.errors.bio.join(' ')}</p>}
       <fieldset className="birthday-fields"><legend>생일</legend>
