@@ -53,7 +53,7 @@ class ChatPageTests(ChatAPITestBase):
 
     def test_room_access_remains_owner_only(self):
         self.client.force_login(self.jisu)
-        self.assertEqual(self.client.get(reverse('chat-page', args=[self.other_room.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('chat-page', args=[self.other_room.id])).status_code, 404)
         self.assertEqual(self.client.get(reverse('chat-page', args=[999999])).status_code, 404)
 
 

@@ -18,7 +18,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -85,7 +85,8 @@ def chat_runtime_context(user):
 def chat_page(request, room_id):
     room = get_own_room(request, room_id)
     if room is None:
-        return error(403, '내 채팅방이 아니에요.')
+        # Same page as a deleted room, so another member's room number reveals nothing.
+        raise Http404
     source = request.GET.get('source_post')
     quote = None
     if source is not None:
