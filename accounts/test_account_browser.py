@@ -88,3 +88,27 @@ class AccountBrowserTests(StaticLiveServerTestCase):
             browser.close()
         owner.refresh_from_db()
         self.assertEqual((owner.nickname, owner.bio), (saved['닉네임'], saved['한 줄 소개']))
+
+    def test_preference_line_keeps_its_end_when_typing_in_the_middle(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        owner = User.objects.create_user('preference-owner', agreed_at=timezone.now())
+        self.client.force_login(owner)
+        text = '🙂' * 78 + '가끝'
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={'width': 390, 'height': 844})
+            cookie = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value,
+                                       'url': self.live_server_url}])
+            page.goto(self.live_server_url + '/me/?section=preferences')
+            page.get_by_role('button', name='취향 추가').click()
+            box = page.get_by_label('한 줄 취향', exact=True)
+            box.focus()
+            page.keyboard.insert_text(text + '초과')
+            expect(box).to_have_value(text)
+            box.evaluate('(el) => el.setSelectionRange(2, 2)')
+            page.keyboard.insert_text('추가')
+            expect(box).to_have_value(text)
+            expect(page.locator('#preference-text-limit')).to_contain_text('(80/80)')
+            browser.close()
