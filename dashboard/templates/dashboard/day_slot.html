@@ -7,7 +7,7 @@
         <input name="slot_end" value="{{ slot.end }}" placeholder="10:30" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" aria-describedby="day-time-help">
     </label>
     <label>활동
-        <input name="slot_activity" value="{{ slot.activity }}" maxlength="{{ activity_limit }}">
+        <input name="slot_activity" value="{{ slot.activity }}" data-max-chars="{{ activity_limit }}">
     </label>
     <label>상태
         <select name="slot_state">

@@ -4,6 +4,7 @@
 {% block studio_assets %}
 <link rel="stylesheet" href="{% static 'dashboard/days.css' %}">
 <script src="{% static 'dashboard/days.js' %}" defer></script>
+<script src="{% static 'dashboard/text-limit.js' %}" defer></script>
 {% endblock %}
 {% block studio_class %}studio-days{% endblock %}
 {% block studio_content %}
@@ -54,7 +55,7 @@
             <input type="hidden" name="revision" value="{{ revision }}">
             {% if not conflict %}<button type="submit" name="action" value="save" hidden>초안 저장</button>{% endif %}
             <label for="day-diary">일기</label>
-            <textarea id="day-diary" name="diary" maxlength="{{ diary_limit }}" rows="5" aria-describedby="day-diary-help">{{ draft.diary }}</textarea>
+            <textarea id="day-diary" name="diary" data-max-chars="{{ diary_limit }}" rows="5" aria-describedby="day-diary-help">{{ draft.diary }}</textarea>
             <p class="day-help" id="day-diary-help">최대 {{ diary_limit }}자. 승인하려면 일기를 작성해 주세요.</p>
             <h3 id="day-slots-heading">일과</h3>
             <p class="day-help" id="day-time-help">24시간제로 입력해 주세요. 자정에 끝나는 일과는 종료 시각을 24:00으로 입력하세요.</p>

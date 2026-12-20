@@ -3,6 +3,7 @@
 
 {% block studio_assets %}
 <link rel="stylesheet" href="{% static 'dashboard/rules.css' %}">
+<script src="{% static 'dashboard/text-limit.js' %}" defer></script>
 {% endblock %}
 {% block studio_class %}dialogue-rules{% endblock %}
 {% block studio_content %}
@@ -23,7 +24,7 @@
         <input type="hidden" name="revision" value="{{ revision }}">
         <label for="tone-guidance">{% if conflict %}내 초안{% else %}말투 지침{% endif %}</label>
         <p id="tone-guidance-help">사용 권한이 있는 편집 문구를 {{ tone_guidance_limit }}자 이내로 작성해 주세요. 어휘, 문장 길이, 대화의 온도를 조정할 수 있어요.</p>
-        <textarea id="tone-guidance" name="tone_guidance" maxlength="{{ tone_guidance_limit }}" rows="6" aria-describedby="tone-guidance-help">{{ draft }}</textarea>
+        <textarea id="tone-guidance" name="tone_guidance" data-max-chars="{{ tone_guidance_limit }}" rows="6" aria-describedby="tone-guidance-help">{{ draft }}</textarea>
         <div class="pub-actions">
             <button type="submit" class="accent" name="action" value="save">지침 저장</button>
             <button type="submit" name="action" value="reset" formnovalidate>기본값으로 되돌리기</button>

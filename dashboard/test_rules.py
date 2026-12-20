@@ -93,6 +93,9 @@ class RulesTests(TestCase):
         self.assertContains(page, f'class="studio-brand" href="{self.page}"')
         self.assertContains(page, f'href="{self.page}" aria-current="page">대화 규칙</a>')
         self.assertContains(page, '<textarea')
+        # The studio script counts code points; native maxlength would count an emoji as two.
+        self.assertContains(page, 'name="tone_guidance" data-max-chars="1200"')
+        self.assertContains(page, 'dashboard/text-limit.js')
         for name in ('studio', 'studio-days', 'studio-readiness'):
             with self.subTest(name=name):
                 self.assertNotContains(page, f'href="{reverse(name)}"')

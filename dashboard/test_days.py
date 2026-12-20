@@ -133,6 +133,15 @@ class StudioDayTests(TestCase):
         record.refresh_from_db()
         self.assertIsNone(record.published)
 
+    def test_text_limits_count_characters_like_the_server(self):
+        self.create_draft()
+        page = self.client.get(self.selected)
+        # Native maxlength counts an emoji as two, so the studio script enforces the limit instead.
+        self.assertNotContains(page, 'name="diary" maxlength')
+        self.assertContains(page, 'name="diary" data-max-chars="4000"')
+        self.assertContains(page, 'data-max-chars="100"')
+        self.assertContains(page, 'dashboard/text-limit.js')
+
     def test_form_line_breaks_count_as_one_character(self):
         record = self.create_draft()
         diary = '\n'.join(['가' * 1999, '나' * 2000])
