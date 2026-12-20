@@ -342,7 +342,10 @@ class PublicationTests(TransactionTestCase):
         self.post.refresh_from_db()
         self.assertEqual((self.post.photo_alt, self.post.version, self.post.state), ('벽에 붙인 포스터 두 장', 3, 'draft'))
         url = f'/api/ops/photos/{self.post.photo_id}/'
-        self.assertEqual(self.ops.get(url).status_code, 200)
+        shown = self.ops.get(url)
+        self.assertEqual(shown.status_code, 200)
+        # Read the image to the end: an unread one keeps its file open, and Windows then cannot delete it.
+        self.assertTrue(b''.join(shown.streaming_content).startswith(b'RIFF'))
         self.assertEqual(self.a.get(url).status_code, 403)
         self.assert_visible(0)
 

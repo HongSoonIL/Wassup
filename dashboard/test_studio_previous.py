@@ -82,7 +82,10 @@ class StudioPreviousTests(TestCase):
             'published_at': self.previous.published_at.isoformat(timespec='seconds'),
             'photo': {'url': '/api/ops/photos/poster/', 'alt': self.previous.photo_alt},
         })
-        self.assertEqual(self.client.get(summary['photo']['url']).status_code, 200)
+        shown = self.client.get(summary['photo']['url'])
+        self.assertEqual(shown.status_code, 200)
+        # Read the image to the end: an unread one keeps its file open, and Windows then cannot delete it.
+        self.assertTrue(b''.join(shown.streaming_content).startswith(b'RIFF'))
         self.assertEqual(Client().get(summary['photo']['url']).status_code, 401)
         self.assertEqual(self.client.get(f'/api/posts/{self.previous.pk}/photo/').status_code, 404)
 

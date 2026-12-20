@@ -129,7 +129,10 @@ class SocialApiTests(TestCase):
         for url in [history, old['url'], new['url']]:
             self.assertEqual(self.client.get(url).status_code, 404)
             self.assertEqual(Client().get(url).status_code, 401)
-            self.assertIn('no-store', self.other.get(url)['Cache-Control'])
+            shown = self.other.get(url)
+            self.assertIn('no-store', shown['Cache-Control'])
+            # Read images to the end: an unread one keeps its file open, and Windows then cannot delete it.
+            self.assertTrue(b''.join(shown))
 
     def test_empty_character_has_no_history_and_cannot_borrow_another_characters_image(self):
         friend = Character.objects.create(name='민준', age=23)
