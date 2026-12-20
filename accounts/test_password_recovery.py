@@ -48,6 +48,11 @@ class PasswordRecoveryTests(TestCase):
         self.assertRegex(code, r'^[A-Za-z0-9_-]{43}$')
         return code
 
+    def test_code_page_replaces_its_post_entry_so_a_reload_does_not_reissue(self):
+        self.client.post(ISSUE, {'recovery_password': PASSWORD})
+        response = self.client.post(ISSUE, {'recovery_password': PASSWORD})
+        self.assertContains(response, "history.replaceState(null, '', location.href)")
+
     def test_issuance_requires_session_password_and_csrf_and_never_redisplays_code(self):
         self.assertContains(self.guest.get('/login/'), f'href="{RECOVER}"')
         self.assertFalse(self.client.get(SETTINGS).context['my_profile']['settings']['has_recovery_code'])

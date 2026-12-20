@@ -1,4 +1,5 @@
 import os
+from hashlib import sha256
 from unittest import skipUnless
 
 from django.conf import settings
@@ -112,3 +113,27 @@ class AccountBrowserTests(StaticLiveServerTestCase):
             expect(box).to_have_value(text)
             expect(page.locator('#preference-text-limit')).to_contain_text('(80/80)')
             browser.close()
+
+    def test_reloading_the_recovery_code_page_keeps_the_code_valid(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        owner = User.objects.create_user('reload-owner', password='Honey-tree-947!', agreed_at=timezone.now())
+        self.client.force_login(owner)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={'width': 390, 'height': 844})
+            cookie = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value,
+                                       'url': self.live_server_url}])
+            page.goto(self.live_server_url + '/me/?section=settings')
+            page.get_by_text('비밀번호 복구 코드', exact=True).click()
+            page.get_by_label('코드를 발급받을 계정의 현재 비밀번호').fill('Honey-tree-947!')
+            page.get_by_role('button', name='복구 코드 발급').click()
+            expect(page.get_by_role('heading', name='내 복구 코드')).to_be_visible()
+            code = page.locator('code').inner_text()
+            page.reload()
+            # The reload asks for the settings again instead of re-sending the form.
+            expect(page.get_by_role('heading', name='계정 설정')).to_be_visible()
+            browser.close()
+        owner.refresh_from_db()
+        self.assertEqual(owner.recovery_code_digest, sha256(code.encode()).hexdigest())
