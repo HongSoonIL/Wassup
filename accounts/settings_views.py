@@ -8,10 +8,12 @@ from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm, UsernameField
 from django.core.exceptions import ValidationError
+from django.core.signing import Signer
 from django.db import OperationalError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST, require_http_methods
@@ -23,6 +25,11 @@ from .withdrawal import delete_locked_account
 
 RECOVERY_HOLD = 'verified_recovery'
 RECOVERY_HOLD_SECONDS = 600
+
+
+def recovery_version(user):
+    # Bind each form to the current code without putting the stored digest in the page.
+    return Signer(salt='accounts.recovery-version').signature(f'{user.pk}:{user.recovery_code_digest}')
 
 
 def settings_page(request, *, panel='', errors=None, status=200):
@@ -39,6 +46,7 @@ def settings_page(request, *, panel='', errors=None, status=200):
             'ai_notice': AI_DATA_USE,
             'invite_only': settings.INVITE_ONLY,
             'has_recovery_code': bool(user.recovery_code_digest),
+            'recovery_version': recovery_version(user),
         },
     }
     return render(request, 'accounts/friends.html', {'page': 'me', 'my_profile': profile}, status=status)
@@ -93,6 +101,11 @@ def issue_recovery_code(request):
             return settings_page(request, panel='recovery', status=400, errors={
                 'recovery_password': ['현재 비밀번호를 다시 확인해 주세요.'],
             })
+        # WebKit can replay the POST on reload. Check under the same lock as the rotation.
+        expected = request.POST.get('recovery_version')
+        if expected is not None and not constant_time_compare(expected, recovery_version(user)):
+            messages.info(request, '복구 코드가 변경됐어요. 가장 최근에 발급받은 코드를 사용해 주세요.')
+            return back_to_settings()
         code = token_urlsafe(32)
         user.recovery_code_digest = sha256(code.encode()).hexdigest()
         user.save(update_fields=['recovery_code_digest'])

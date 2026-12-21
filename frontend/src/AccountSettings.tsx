@@ -8,6 +8,7 @@ export type AccountSettingsData = {
   invite_only: boolean
   usage_time_alert: boolean
   has_recovery_code: boolean
+  recovery_version: string
   panel: string
   errors: Record<string, string[]>
   notices: string[]
@@ -49,6 +50,7 @@ export default function AccountSettings({ username, settings }: { username: stri
       <details open={settings.panel === 'recovery'}>
         <summary>비밀번호 복구 코드</summary>
         <form method="post" action="/me/settings/recovery-code/" className="me-form">{token}{loginName}
+          <input type="hidden" name="recovery_version" value={settings.recovery_version}/>
           <p>비밀번호를 잊었을 때 아이디와 함께 사용하는 일회용 코드예요. 미리 발급받아 본인만 접근할 수 있는 곳에 보관해 주세요.</p>
           {settings.has_recovery_code && <p>이미 발급된 코드가 있어요. 새 코드를 발급하면 기존 코드는 만료돼요.</p>}
           {passwordField('recovery_password', '코드를 발급받을 계정의 현재 비밀번호', true)}

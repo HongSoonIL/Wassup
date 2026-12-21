@@ -115,12 +115,20 @@ class AccountBrowserTests(StaticLiveServerTestCase):
             browser.close()
 
     def test_reloading_the_recovery_code_page_keeps_the_code_valid(self):
+        # WebKit can resubmit the form even after history.replaceState.
+        for engine in ('chromium', 'webkit'):
+            with self.subTest(browser=engine):
+                self.check_recovery_reload(engine)
+
+    def check_recovery_reload(self, engine):
         from playwright.sync_api import expect, sync_playwright
 
-        owner = User.objects.create_user('reload-owner', password='Honey-tree-947!', agreed_at=timezone.now())
+        owner = User.objects.create_user(f'reload-{engine}', password='Honey-tree-947!', agreed_at=timezone.now())
         self.client.force_login(owner)
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            if engine == 'webkit' and not os.path.isfile(playwright.webkit.executable_path):
+                self.skipTest('Install Playwright WebKit for the POST reload check')
+            browser = getattr(playwright, engine).launch()
             page = browser.new_page(viewport={'width': 390, 'height': 844})
             cookie = settings.SESSION_COOKIE_NAME
             page.context.add_cookies([{'name': cookie, 'value': self.client.cookies[cookie].value,
@@ -131,8 +139,8 @@ class AccountBrowserTests(StaticLiveServerTestCase):
             page.get_by_role('button', name='복구 코드 발급').click()
             expect(page.get_by_role('heading', name='내 복구 코드')).to_be_visible()
             code = page.locator('code').inner_text()
-            page.reload()
-            # The reload asks for the settings again instead of re-sending the form.
+            page.reload(wait_until='networkidle')
+            self.assertEqual(page.url, self.live_server_url + '/me/?section=settings')
             expect(page.get_by_role('heading', name='계정 설정')).to_be_visible()
             browser.close()
         owner.refresh_from_db()

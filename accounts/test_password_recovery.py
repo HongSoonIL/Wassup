@@ -48,10 +48,23 @@ class PasswordRecoveryTests(TestCase):
         self.assertRegex(code, r'^[A-Za-z0-9_-]{43}$')
         return code
 
-    def test_code_page_replaces_its_post_entry_so_a_reload_does_not_reissue(self):
-        self.client.post(ISSUE, {'recovery_password': PASSWORD})
-        response = self.client.post(ISSUE, {'recovery_password': PASSWORD})
-        self.assertContains(response, "history.replaceState(null, '', location.href)")
+    def test_reloading_or_resubmitting_a_stale_form_preserves_the_latest_code(self):
+        def form():
+            settings = self.client.get(SETTINGS).context['my_profile']['settings']
+            return {'recovery_password': PASSWORD, 'recovery_version': settings['recovery_version']}
+
+        first = form()
+        code = self.client.post(ISSUE, first).context['code']
+        self.assertRedirects(self.client.post(ISSUE, first), SETTINGS)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.recovery_code_digest, sha256(code.encode()).hexdigest())
+
+        replacement = form()
+        latest = self.client.post(ISSUE, replacement).context['code']
+        self.assertNotEqual(code, latest)
+        for stale in (first, replacement):
+            self.assertRedirects(self.client.post(ISSUE, stale), SETTINGS)
+        self.assertRedirects(self.guest.post(RECOVER, reset_payload(latest), **self.csrf), '/login/')
 
     def test_issuance_requires_session_password_and_csrf_and_never_redisplays_code(self):
         self.assertContains(self.guest.get('/login/'), f'href="{RECOVER}"')
